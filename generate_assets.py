@@ -491,6 +491,145 @@ def make_crystal_sword() -> Canvas:
     return cv
 
 
+def make_crystal_axe() -> Canvas:
+    """Original 16x16 pixel-art crystal battle axe (hilt bottom-left, axe head top-right)."""
+    cv = Canvas(16, 16, (0, 0, 0, 0))
+    outline = (16, 56, 72, 255)
+    hi = (168, 250, 255, 255)
+    mid = (70, 218, 228, 255)
+    lo = (34, 152, 174, 255)
+    hilt = (128, 86, 48, 255)
+    hilt_lo = (84, 54, 28, 255)
+    # Diagonal wooden handle from (1,14) to (11,4)
+    for i in range(11):
+        x, y = 1 + i, 14 - i
+        cv.set(x, y, hilt)
+        if x + 1 < 16: cv.set(x + 1, y, hilt_lo)
+        if y - 1 >= 0: cv.set(x, y - 1, hilt_lo)
+    # Chunky crystal axe head at top-right
+    head_px = [
+        (7,2,outline),(8,1,outline),(9,1,outline),(10,1,outline),(11,1,outline),(12,2,outline),
+        (13,3,outline),(14,4,outline),(14,5,outline),(14,6,outline),(13,7,outline),(12,8,outline),
+        (11,9,outline),(10,9,outline),(9,8,outline),(8,7,outline),(7,3,outline),
+        (8,2,hi),(9,2,hi),(10,2,hi),(11,2,mid),(12,3,mid),(13,4,hi),(13,5,hi),(13,6,mid),
+        (8,3,mid),(9,3,hi),(10,3,mid),(11,3,lo),(12,4,hi),(12,5,mid),(12,6,lo),(12,7,lo),
+        (9,4,mid),(10,4,lo),(11,4,mid),(11,5,lo),(11,6,mid),(11,7,lo),(11,8,lo),
+        (9,5,lo),(10,5,lo),(10,6,lo),(10,7,mid),(10,8,lo),(9,6,outline),(9,7,outline),
+    ]
+    for x, y, c in head_px:
+        cv.set(x, y, c)
+    return cv
+
+
+def make_wooden_bow() -> Canvas:
+    """Original 16x16 pixel-art recurve bow."""
+    cv = Canvas(16, 16, (0, 0, 0, 0))
+    wood_hi = (176, 126, 72, 255)
+    wood_lo = (104, 68, 34, 255)
+    str_c = (218, 224, 232, 230)
+    # Curved stave from (4,2) around (12,4) to (13,11)
+    arc = [(4,2),(5,2),(6,2),(7,2),(8,3),(9,3),(10,4),(11,5),(12,6),(12,7),(13,8),(13,9),(13,10),(13,11),(12,12)]
+    for x, y in arc:
+        cv.set(x, y, wood_hi)
+        if x - 1 >= 0: cv.set(x - 1, y, wood_lo)
+    # Bowstring from (4,3) to (12,12)
+    for i in range(9):
+        cv.set(4 + i, 3 + i, str_c)
+    return cv
+
+
+def make_crossbow() -> Canvas:
+    """Original 16x16 pixel-art crossbow."""
+    cv = Canvas(16, 16, (0, 0, 0, 0))
+    wood = (146, 98, 52, 255)
+    wood_d = (92, 58, 28, 255)
+    iron = (192, 202, 214, 255)
+    str_c = (225, 230, 238, 230)
+    # Stock diagonal (2,13) -> (12,3)
+    for i in range(11):
+        cv.set(2 + i, 13 - i, wood)
+        cv.set(3 + i, 13 - i, wood_d)
+    # Prod arms perpendicular across upper right
+    for i in range(-4, 5):
+        x, y = 10 + i, 5 + i
+        if 0 <= x < 16 and 0 <= y < 16:
+            cv.set(x, y, iron)
+    # String
+    for i in range(6):
+        cv.set(6 + i, 2 + i, str_c)
+        cv.set(8 + i, 4 + i, str_c)
+    return cv
+
+
+def make_splash_potion() -> Canvas:
+    """Original 16x16 pixel-art splash potion flask (white/bright liquid for tinting)."""
+    cv = Canvas(16, 16, (0, 0, 0, 0))
+    glass = (195, 224, 238, 220)
+    rim = (112, 138, 156, 255)
+    cork = (156, 108, 62, 255)
+    liq = (242, 246, 255, 255)
+    liq_hi = (255, 255, 255, 255)
+    # Cork & neck
+    for x in (7, 8):
+        cv.set(x, 2, cork); cv.set(x, 3, cork)
+    for x in (6, 7, 8, 9):
+        cv.set(x, 4, rim)
+    for x in (7, 8):
+        cv.set(x, 5, glass)
+    # Flask bulb
+    for y in range(6, 14):
+        half = 2 if y in (6, 13) else (3 if y in (7, 12) else 4)
+        for x in range(8 - half, 8 + half):
+            is_edge = (y in (6, 13)) or (x in (8 - half, 8 + half - 1))
+            if is_edge:
+                cv.set(x, y, rim if y >= 11 else glass)
+            else:
+                cv.set(x, y, liq_hi if (x <= 6 and y <= 9) else liq)
+    return cv
+
+
+def make_golden_carrot() -> Canvas:
+    """Original 16x16 pixel-art golden carrot."""
+    cv = Canvas(16, 16, (0, 0, 0, 0))
+    leaf = (76, 184, 72, 255)
+    g_hi = (255, 236, 122, 255)
+    g_mid = (242, 192, 48, 255)
+    g_lo = (182, 124, 24, 255)
+    for x, y in [(11,3),(12,2),(13,3),(12,4),(13,4),(11,2)]:
+        cv.set(x, y, leaf)
+    for i in range(8):
+        cx, cy = 4 + i, 12 - i
+        r = 1 if i < 2 else 2
+        for dx in range(-r + 1, r):
+            for dy in range(-r + 1, r):
+                px, py = cx + dx, cy + dy
+                if 0 <= px < 16 and 0 <= py < 16:
+                    c = g_hi if (dx <= 0 and dy <= 0) else (g_lo if (dx > 0 or dy > 0) else g_mid)
+                    cv.set(px, py, c)
+    return cv
+
+
+def make_shield_front() -> Canvas:
+    """Original 16x24 pixel-art wooden & iron-rimmed combat shield."""
+    cv = Canvas(16, 24, (0, 0, 0, 0))
+    iron = (174, 186, 198, 255)
+    iron_d = (98, 108, 122, 255)
+    wood = (156, 114, 68, 255)
+    boss = (76, 214, 224, 255)
+    for y in range(24):
+        for x in range(16):
+            if x in (0, 15) or y in (0, 23):
+                cv.set(x, y, iron_d)
+            elif x in (1, 14) or y in (1, 22):
+                cv.set(x, y, iron)
+            elif 6 <= x <= 9 and 10 <= y <= 13:
+                cv.set(x, y, boss if (x in (7, 8) and y in (11, 12)) else iron)
+            else:
+                seam = -14 if (x % 4 == 2) else int(hnoise(x, y, 89) * 8)
+                cv.set(x, y, shade(wood, seam))
+    return cv
+
+
 def make_heart(mode: str) -> Canvas:
     """Original 9x9 pixel-art heart icon ('full', 'half', 'empty')."""
     shape = [
@@ -625,6 +764,12 @@ def generate_all(out_dir: Path, preview_path: Path | None = None) -> Dict[str, o
     extras: Dict[str, Canvas] = {
         "armor/crystal_armor.png": make_crystal_armor_overlay((64, 214, 224, 255)),
         "items/crystal_sword.png": make_crystal_sword(),
+        "items/crystal_axe.png":   make_crystal_axe(),
+        "items/wooden_bow.png":    make_wooden_bow(),
+        "items/crossbow.png":      make_crossbow(),
+        "items/splash_potion.png": make_splash_potion(),
+        "items/golden_carrot.png": make_golden_carrot(),
+        "items/shield_front.png":  make_shield_front(),
         "hud/heart_full.png":      make_heart("full"),
         "hud/heart_half.png":      make_heart("half"),
         "hud/heart_empty.png":     make_heart("empty"),
@@ -655,6 +800,11 @@ def generate_all(out_dir: Path, preview_path: Path | None = None) -> Dict[str, o
         "assets/minecraft/textures/entity/player/wide/steve.png":    "skins/fighter_cobalt.png",
         "assets/minecraft/textures/entity/player/wide/alex.png":     "skins/fighter_crimson.png",
         "assets/minecraft/textures/item/diamond_sword.png":          "items/crystal_sword.png",
+        "assets/minecraft/textures/item/diamond_axe.png":            "items/crystal_axe.png",
+        "assets/minecraft/textures/item/bow.png":                    "items/wooden_bow.png",
+        "assets/minecraft/textures/item/crossbow_standby.png":       "items/crossbow.png",
+        "assets/minecraft/textures/item/splash_potion.png":          "items/splash_potion.png",
+        "assets/minecraft/textures/item/golden_carrot.png":          "items/golden_carrot.png",
         "assets/minecraft/textures/entity/equipment/humanoid/diamond.png": "armor/crystal_armor.png",
         "assets/minecraft/textures/gui/sprites/hud/heart/full.png":       "hud/heart_full.png",
         "assets/minecraft/textures/gui/sprites/hud/heart/half.png":       "hud/heart_half.png",

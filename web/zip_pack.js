@@ -112,6 +112,11 @@ const SLOT_CANDIDATES = {
   'skins/fighter_crimson.png':     ['textures/entity/player/wide/alex.png', 'textures/entity/alex.png', 'skins/fighter_crimson.png'],
   'skins/fighter_classic.png':     ['textures/entity/player/wide/steve.png', 'textures/entity/steve.png', 'skins/fighter_classic.png'],
   'items/crystal_sword.png':       ['textures/item/diamond_sword.png', 'textures/items/diamond_sword.png'],
+  'items/crystal_axe.png':         ['textures/item/diamond_axe.png', 'textures/items/diamond_axe.png'],
+  'items/wooden_bow.png':          ['textures/item/bow.png', 'textures/items/bow_standby.png'],
+  'items/crossbow.png':            ['textures/item/crossbow_standby.png', 'textures/item/crossbow_arrow.png'],
+  'items/splash_potion.png':       ['textures/item/splash_potion.png', 'textures/items/potion_bottle_splash.png'],
+  'items/golden_carrot.png':       ['textures/item/golden_carrot.png', 'textures/items/carrot_golden.png'],
   'armor/crystal_armor.png':       ['textures/entity/equipment/humanoid/diamond.png', 'textures/models/armor/diamond_layer_1.png'],
   'armor/crystal_leggings.png':    ['textures/entity/equipment/humanoid_leggings/diamond.png', 'textures/models/armor/diamond_layer_2.png'],
   'hud/heart_full.png':            ['textures/gui/sprites/hud/heart/full.png'],
@@ -128,8 +133,12 @@ const SOUND_PATTERNS = {
   nodamage:  ['sounds/entity/player/attack/nodamage'],
   sweep:     ['sounds/entity/player/attack/sweep'],
   hurt:      ['sounds/damage/hit'],
-  step:      ['sounds/step/stone'],
-  kill:      ['sounds/random/levelup', 'sounds/random/orb'],
+  step:         ['sounds/step/stone'],
+  kill:         ['sounds/random/levelup', 'sounds/random/orb'],
+  shield_block: ['sounds/item/shield/block'],
+  shield_break: ['sounds/item/shield/break'],
+  bow:          ['sounds/random/bow', 'sounds/item/crossbow/shoot'],
+  potion:       ['sounds/random/glass'],
 };
 
 /**

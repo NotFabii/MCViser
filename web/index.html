@@ -32,6 +32,7 @@
         <div class="cd-track"><div class="cd-fill" id="p0-cd"></div></div>
         <span id="p0-state">IDLE</span>
       </div>
+      <div class="kit-meta" id="p0-kit"></div>
     </div>
 
     <div class="score-center">
@@ -54,6 +55,7 @@
         <div class="cd-track"><div class="cd-fill" id="p1-cd"></div></div>
         <span id="p1-hp-txt">20.0 HP</span>
       </div>
+      <div class="kit-meta" id="p1-kit"></div>
     </div>
   </div>
 
@@ -106,6 +108,14 @@
     <!-- Matchup & Playback -->
     <div class="section">
       <div class="section-title">Matchup & Simulation</div>
+      <div class="row">
+        <label for="sel-kit">PvP Kit</label>
+        <select id="sel-kit">
+          <option value="sword" selected>⚔ Sword (MCTiers)</option>
+          <option value="axe">🪓 Axe & Shield (MCTiers)</option>
+          <option value="diapot">🧪 DiaPot (MCTiers)</option>
+        </select>
+      </div>
       <div class="row">
         <label for="sel-p0">Player 1 (Blue)</label>
         <select id="sel-p0"></select>

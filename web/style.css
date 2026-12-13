@@ -113,6 +113,26 @@ html, body {
   color: var(--muted);
 }
 
+.kit-meta {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  min-height: 14px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.kit-pill {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-variant-numeric: tabular-nums;
+}
+.kit-pill.buff-spd { color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); }
+.kit-pill.buff-str { color: #fb7185; border-color: rgba(251, 113, 133, 0.45); }
+.kit-pill.shield-ok { color: #34d399; border-color: rgba(52, 211, 153, 0.45); }
+.kit-pill.shield-cd { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
+
 .cd-track {
   width: 78px;
   height: 6px;

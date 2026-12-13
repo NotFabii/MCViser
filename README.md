@@ -14,8 +14,8 @@ A zero-dependency browser-based 3D WebGL visualizer for [MCSim](https://github.c
 ## Features
 
 - **Live 3D Voxel Arena (Three.js + SSE)**
-  - Real-time 20 TPS simulation stream from `MCSim` smoothly interpolated to 60+ FPS.
-  - Articulated 64×64 voxel fighter rigs with full 4-piece armor shells, crystal/diamond swords, red hurt flashes, swing animations, and hit/crit particles.
+  - Real-time 20 TPS simulation stream from `MCSim` smoothly interpolated to 60+ FPS across **Sword**, **Axe & Shield**, and **DiaPot** kits.
+  - Articulated 64×64 voxel fighter rigs with full 4-piece armor shells, dynamic mainhand items (Sword, Axe, Crossbow, Bow, Splash Potions, Golden Carrots), animated 3D Offhand Shields with Axe-disable feedback, flying 3D arrows & splash potions, red hurt flashes, and hit/crit particles.
   - Auto-discovers live checkpoints from `MCGym-PPO/runs/` (Self-Play, Latest Checkpoint vs. Scripted W-Tapper, or specific checkpoint head-to-head).
 - **100% Original Copyright-Free Built-in Assets (MIT / CC0)**
   - Procedurally generated pixel-art textures (`generate_assets.py`) for blocks, skins, armor, sword, HUD hearts, and crit particles.

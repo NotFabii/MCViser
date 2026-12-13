@@ -11,6 +11,7 @@ const FLAG_WAS_SPRINT_KB   = 1 << 3;
 const FLAG_BLOCKED_IFRAMES = 1 << 4;
 const FLAG_KILLED_OPPONENT = 1 << 5;
 const FLAG_DIED            = 1 << 6;
+const FLAG_SPECIAL_EVENT   = 1 << 7;
 
 const DEFAULT_TEXTURES = {
   'blocks/stone_bricks.png':       '/assets/textures/blocks/stone_bricks.png',
@@ -27,6 +28,12 @@ const DEFAULT_TEXTURES = {
   'skins/fighter_crimson.png':     '/assets/textures/skins/fighter_crimson.png',
   'skins/fighter_classic.png':     '/assets/textures/skins/fighter_classic.png',
   'items/crystal_sword.png':       '/assets/textures/items/crystal_sword.png',
+  'items/crystal_axe.png':         '/assets/textures/items/crystal_axe.png',
+  'items/wooden_bow.png':          '/assets/textures/items/wooden_bow.png',
+  'items/crossbow.png':            '/assets/textures/items/crossbow.png',
+  'items/splash_potion.png':       '/assets/textures/items/splash_potion.png',
+  'items/golden_carrot.png':       '/assets/textures/items/golden_carrot.png',
+  'items/shield_front.png':        '/assets/textures/items/shield_front.png',
   'armor/crystal_armor.png':       '/assets/textures/armor/crystal_armor.png',
   'armor/crystal_leggings.png':    null,
   'hud/heart_full.png':            '/assets/textures/hud/heart_full.png',
@@ -214,9 +221,17 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   // Head: 8x8x8 px (neck at y = 24*PX)
   const head = addLimb(8, 8, 8, 0, 0, [0, legH + bodyH, 0], [0, 4 * PX, 0]);
 
-  // Crystal Sword in Right Hand (hilt at bottom-left, blade tip at top-right of 16x16 PNG)
+  // Dynamic Mainhand Item in Right Hand (swaps cleanly across Sword, Axe, Crossbow, Bow, Potion, Carrot)
+  const itemTexCache = {
+    sword:    loadPixelTexture(swordUrl),
+    axe:      loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
+    bow:      loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
+    crossbow: loadPixelTexture(activeTexUrls['items/crossbow.png']),
+    potion:   loadPixelTexture(activeTexUrls['items/splash_potion.png']),
+    carrot:   loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
+  };
   const swordMat = new THREE.MeshBasicMaterial({
-    map: loadPixelTexture(swordUrl),
+    map: itemTexCache.sword,
     transparent: true,
     alphaTest: 0.5,
     side: THREE.DoubleSide,
@@ -225,6 +240,19 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   swordMesh.position.set(0.0, -0.38, 0.35);
   swordMesh.rotation.set(0, -Math.PI * 0.5, -0.26);
   rArm.pivot.add(swordMesh);
+
+  // 3D Offhand Shield on Left Arm (visible in Axe kit; raises across chest when blocking!)
+  const shieldMat = new THREE.MeshLambertMaterial({
+    map: loadPixelTexture(activeTexUrls['items/shield_front.png']),
+    transparent: true,
+    opacity: 1.0,
+  });
+  const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.74, 0.07), shieldMat);
+  shieldMesh.position.set(0.16, -0.36, 0.16);
+  shieldMesh.rotation.set(0, -Math.PI * 0.38, 0);
+  shieldMesh.castShadow = true;
+  shieldMesh.visible = false;
+  lArm.pivot.add(shieldMesh);
 
   // Subtle colored team ring under feet for instant P1 vs P2 readability
   const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
@@ -265,6 +293,10 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     skinMat,
     armorMat,
     swordMat,
+    shieldMat,
+    shieldMesh,
+    itemTexCache,
+    activeItemKey: 'sword',
     armorMeshes,
     rLeg, lLeg, torso, rArm, lArm, head,
     hitbox,
@@ -457,6 +489,8 @@ const elP0Cd     = document.getElementById('p0-cd');
 const elP1Cd     = document.getElementById('p1-cd');
 const elP0State  = document.getElementById('p0-state');
 const elP1State  = document.getElementById('p1-state');
+const elP0Kit    = document.getElementById('p0-kit');
+const elP1Kit    = document.getElementById('p1-kit');
 const elScore0   = document.getElementById('score-0');
 const elScore1   = document.getElementById('score-1');
 const elTickMeta = document.getElementById('tick-meta');
@@ -573,12 +607,24 @@ function refreshCharacterMaterials() {
   rigs[0].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_cobalt.png']);
   rigs[1].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_crimson.png']);
   const armorTex = loadArmorTexture(activeTexUrls['armor/crystal_armor.png'], activeTexUrls['armor/crystal_leggings.png']);
+  const itemMaps = {
+    sword:    loadPixelTexture(activeTexUrls['items/crystal_sword.png']),
+    axe:      loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
+    bow:      loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
+    crossbow: loadPixelTexture(activeTexUrls['items/crossbow.png']),
+    potion:   loadPixelTexture(activeTexUrls['items/splash_potion.png']),
+    carrot:   loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
+  };
+  const shieldTex = loadPixelTexture(activeTexUrls['items/shield_front.png']);
   for (const r of rigs) {
     r.armorMat.map = armorTex;
-    r.swordMat.map = loadPixelTexture(activeTexUrls['items/crystal_sword.png']);
+    Object.assign(r.itemTexCache, itemMaps);
+    r.swordMat.map = r.itemTexCache[r.activeItemKey] || itemMaps.sword;
+    r.shieldMat.map = shieldTex;
     r.skinMat.needsUpdate = true;
     r.armorMat.needsUpdate = true;
     r.swordMat.needsUpdate = true;
+    r.shieldMat.needsUpdate = true;
   }
   critSpriteMat.map = loadPixelTexture(activeTexUrls['particles/crit_star.png']);
   critSpriteMat.needsUpdate = true;
@@ -675,12 +721,35 @@ document.getElementById('btn-pack-reset').addEventListener('click', () => {
   packStatus.textContent = 'Built-in Original Voxel Pack (CC0/MIT)';
 });
 
-// Matchup, Speed, Playback, Camera, Theme, Overlays
-const selP0 = document.getElementById('sel-p0');
-const selP1 = document.getElementById('sel-p1');
+// Matchup, Kit, Speed, Playback, Camera, Theme, Overlays
+const selKit = document.getElementById('sel-kit');
+const selP0  = document.getElementById('sel-p0');
+const selP1  = document.getElementById('sel-p1');
+let currentKit = 'sword';
 let isPaused = false;
 let currentSpeed = 1.0;
 let camMode = 'autotrack';
+
+// Pre-allocated 3D Projectile Pool (up to 4 simultaneous Arrows / Splash Potions)
+const projMeshes = [];
+const arrowGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6);
+arrowGeo.rotateX(Math.PI * 0.5);
+const potGeo = new THREE.SphereGeometry(0.16, 10, 10);
+for (let k = 0; k < 4; k++) {
+  const arrowM = new THREE.Mesh(arrowGeo, new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 6), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+  tip.rotation.x = Math.PI * 0.5;
+  tip.position.z = 0.36;
+  arrowM.add(tip);
+  arrowM.visible = false;
+  scene.add(arrowM);
+
+  const potM = new THREE.Mesh(potGeo, new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.9 }));
+  potM.visible = false;
+  scene.add(potM);
+
+  projMeshes.push({ arrow: arrowM, pot: potM });
+}
 
 function populateAgentSelect(sel, ckpts, currentVal) {
   const opts = [
@@ -707,6 +776,10 @@ function populateAgentSelect(sel, ckpts, currentVal) {
 async function pollStatus() {
   try {
     const st = await (await fetch('/api/status')).json();
+    if (st.kit && selKit.value !== st.kit) {
+      selKit.value = st.kit;
+      currentKit = st.kit;
+    }
     populateAgentSelect(selP0, st.checkpoints || [], st.p0_mode);
     populateAgentSelect(selP1, st.checkpoints || [], st.p1_mode);
   } catch (_) {}
@@ -714,6 +787,10 @@ async function pollStatus() {
 pollStatus();
 setInterval(pollStatus, 4000);
 
+selKit.addEventListener('change', () => {
+  currentKit = selKit.value;
+  postControl({ kit: currentKit });
+});
 selP0.addEventListener('change', () => postControl({ p0_mode: selP0.value }));
 selP1.addEventListener('change', () => postControl({ p1_mode: selP1.value }));
 
@@ -781,6 +858,10 @@ es.onmessage = (evt) => {
   currFrame = frame;
   lastFrameTime = performance.now();
 
+  const kit = frame.kit || 'sword';
+  currentKit = kit;
+  if (selKit.value !== kit) selKit.value = kit;
+
   // Trigger combat SFX, swing animation, and particles on events
   for (let i = 0; i < 2; i++) {
     const p = frame.p[i];
@@ -788,9 +869,24 @@ es.onmessage = (evt) => {
     const f = p.flags;
     if (f & FLAG_SWUNG) {
       rigs[i].swingTimer = 1.0;
-      if (!(f & FLAG_LANDED_HIT)) {
-        sound.play((f & FLAG_BLOCKED_IFRAMES) ? 'nodamage' : 'weak');
+      if (kit === 'axe' && (p.slot === 2 || p.slot === 3)) {
+        sound.play('bow');
+      } else if (!(f & FLAG_LANDED_HIT)) {
+        if ((f & FLAG_SPECIAL_EVENT) && kit === 'axe' && p.slot === 1) {
+          sound.play('shield_break');
+        } else if (!(f & FLAG_BLOCKED_IFRAMES)) {
+          sound.play('weak');
+        } else {
+          sound.play('nodamage');
+        }
       }
+    }
+    if ((f & FLAG_SPECIAL_EVENT) && kit === 'axe' && !(f & FLAG_SWUNG)) {
+      sound.play('shield_block');
+    }
+    if ((f & FLAG_SPECIAL_EVENT) && kit === 'diapot') {
+      sound.play('potion');
+      spawnParticles(p.x, p.y, p.z, false, true);
     }
     if (f & FLAG_LANDED_HIT) {
       const isCrit = (f & FLAG_WAS_CRIT) !== 0;
@@ -803,6 +899,30 @@ es.onmessage = (evt) => {
     }
     if (f & FLAG_KILLED_OPPONENT) {
       sound.play('kill');
+    }
+  }
+
+  // Update 3D Projectiles (Arrows & Splash Potions)
+  const projs = frame.proj || [];
+  for (let k = 0; k < projMeshes.length; k++) {
+    const pm = projMeshes[k];
+    if (k < projs.length) {
+      const pr = projs[k];
+      if (pr.kind === 1) {
+        pm.arrow.visible = true;
+        pm.pot.visible = false;
+        pm.arrow.position.set(pr.x, pr.y, pr.z);
+        pm.arrow.lookAt(pr.x + pr.vx, pr.y + pr.vy, pr.z + pr.vz);
+      } else {
+        pm.arrow.visible = false;
+        pm.pot.visible = true;
+        pm.pot.position.set(pr.x, pr.y, pr.z);
+        const col = pr.kind === 2 ? 0xf43f5e : (pr.kind === 3 ? 0x38bdf8 : 0xf59e0b);
+        pm.pot.material.color.setHex(col);
+      }
+    } else {
+      pm.arrow.visible = false;
+      pm.pot.visible = false;
     }
   }
 
@@ -820,8 +940,26 @@ es.onmessage = (evt) => {
   elP1Hp.textContent = `${p1.hp.toFixed(1)} HP`;
   elP0Cd.style.width = `${Math.round(p0.cd * 100)}%`;
   elP1Cd.style.width = `${Math.round(p1.cd * 100)}%`;
-  elP0State.textContent = p0.sprint ? 'SPRINT' : (p0.crouch ? 'SNEAK' : (p0.ground ? 'WALK' : 'AIR'));
-  elP1State.textContent = p1.sprint ? 'SPRINT' : (p1.crouch ? 'SNEAK' : (p1.ground ? 'WALK' : 'AIR'));
+  elP0State.textContent = p0.blocking ? 'BLOCK' : (p0.sprint ? 'SPRINT' : (p0.crouch ? 'SNEAK' : (p0.ground ? 'WALK' : 'AIR')));
+  elP1State.textContent = p1.blocking ? 'BLOCK' : (p1.sprint ? 'SPRINT' : (p1.crouch ? 'SNEAK' : (p1.ground ? 'WALK' : 'AIR')));
+
+  const fmtKit = (p) => {
+    if (kit === 'axe') {
+      const sh = p.shield_cd > 0
+        ? `<span class="kit-pill shield-cd">🛡 ${(p.shield_cd / 20).toFixed(1)}s</span>`
+        : `<span class="kit-pill shield-ok">🛡 ${p.blocking ? 'BLOCK' : 'OK'}</span>`;
+      const xb = p.xbow ? `<span class="kit-pill">⚡ XBow</span>` : '';
+      return `<span class="kit-pill">🏹 ${p.arrows}</span>${sh}${xb}`;
+    }
+    if (kit === 'diapot') {
+      const sp = p.speed_ticks > 0 ? `<span class="kit-pill buff-spd">⚡ ${Math.ceil(p.speed_ticks / 20)}s</span>` : '';
+      const st = p.str_ticks > 0 ? `<span class="kit-pill buff-str">⚔ ${Math.ceil(p.str_ticks / 20)}s</span>` : '';
+      return `<span class="kit-pill">🧪 ${p.heal_pots}</span>${sp}${st}`;
+    }
+    return '';
+  };
+  elP0Kit.innerHTML = fmtKit(p0);
+  elP1Kit.innerHTML = fmtKit(p1);
 
   if (frame.train && frame.train.iter) {
     const tr = frame.train;
@@ -890,12 +1028,56 @@ function animate() {
       rig.lLeg.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp;
       rig.lArm.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp * 0.7;
 
-      // Right arm sword swing animation
+      // Update dynamic mainhand item texture & tint based on active kit + slot
+      let itemKey = 'sword';
+      let itemTint = 0xffffff;
+      if (currentKit === 'axe') {
+        if (b.slot === 1) itemKey = 'axe';
+        else if (b.slot === 2) itemKey = 'crossbow';
+        else if (b.slot === 3) itemKey = 'bow';
+      } else if (currentKit === 'diapot') {
+        if (b.slot === 1) { itemKey = 'potion'; itemTint = 0xf43f5e; }
+        else if (b.slot === 2) { itemKey = 'potion'; itemTint = 0x38bdf8; }
+        else if (b.slot === 3) { itemKey = 'potion'; itemTint = 0xf59e0b; }
+        else if (b.slot === 4) { itemKey = 'carrot'; }
+      }
+      if (rig.activeItemKey !== itemKey) {
+        rig.activeItemKey = itemKey;
+        rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
+        rig.swordMat.needsUpdate = true;
+      }
+      rig.swordMat.color.setHex(itemTint);
+
+      // Update 3D Offhand Shield (visible in Axe kit; raises across chest when blocking!)
+      if (currentKit === 'axe') {
+        rig.shieldMesh.visible = true;
+        if (b.blocking) {
+          rig.lArm.pivot.rotation.x = -0.85;
+          rig.lArm.pivot.rotation.y = -0.55;
+          rig.shieldMesh.position.set(-0.08, -0.30, 0.28);
+          rig.shieldMesh.rotation.set(0, 0, 0);
+          rig.shieldMat.opacity = 1.0;
+        } else {
+          rig.lArm.pivot.rotation.y = 0;
+          rig.shieldMesh.position.set(0.16, -0.36, 0.16);
+          rig.shieldMesh.rotation.set(0, -Math.PI * 0.38, 0);
+          rig.shieldMat.opacity = b.shield_cd > 0 ? 0.32 : 1.0;
+        }
+      } else {
+        rig.shieldMesh.visible = false;
+        rig.lArm.pivot.rotation.y = 0;
+      }
+
+      // Right arm sword / bow / crossbow swing animation
       if (rig.swingTimer > 0) {
         rig.swingTimer = Math.max(0, rig.swingTimer - dt * 5.2);
         const s = Math.sin(rig.swingTimer * Math.PI);
         rig.rArm.pivot.rotation.x = -0.35 - s * 1.45;
         rig.rArm.pivot.rotation.y = s * 0.45;
+      } else if (b.use_kind === 2 || b.use_kind === 3 || b.xbow) {
+        // Aiming bow / crossbow forward
+        rig.rArm.pivot.rotation.x = -1.35 + (pitch * Math.PI / 180) * 0.7;
+        rig.rArm.pivot.rotation.y = 0.08;
       } else {
         rig.rArm.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp * 0.65 - 0.15;
         rig.rArm.pivot.rotation.y = 0;

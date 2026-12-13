@@ -251,6 +251,10 @@ export class SoundEngine {
       knockback: 65,
       crit: 65,
       kill: 250,
+      shield_block: 70,
+      shield_break: 150,
+      bow: 90,
+      potion: 90,
     }[type] || 60;
     if (nowMs - (this.lastPlayed[type] || 0) < minGap) return;
     this.lastPlayed[type] = nowMs;
@@ -330,6 +334,48 @@ export class SoundEngine {
       });
       this._playFilteredNoise(this.pinkBuf, now + 0.016, {
         filterType: 'bandpass', freqStart: 920 * jit, freqEnd: 420, q: 0.9, attack: 0.003, dur: 0.026, gain: 0.032,
+      });
+
+    } else if (type === 'shield_block') {
+      // Solid wooden-iron shield block thud
+      this._playThump(now, { fStart: 165 * jit, fEnd: 62, attack: 0.002, dur: 0.08, gain: 0.36 });
+      this._playFilteredNoise(this.brownBuf, now, {
+        filterType: 'bandpass', freqStart: 520 * jit, freqEnd: 240, q: 1.2, attack: 0.002, dur: 0.055, gain: 0.28,
+      });
+
+    } else if (type === 'shield_break') {
+      // Crisp axe wood-splinter shield disable crack
+      this._playThump(now, { fStart: 190 * jit, fEnd: 48, attack: 0.002, dur: 0.13, gain: 0.45 });
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'bandpass', freqStart: 1400 * jit, freqEnd: 320, q: 0.9, attack: 0.002, dur: 0.11, gain: 0.36,
+      });
+      this._playFilteredNoise(this.pinkBuf, now + 0.035, {
+        filterType: 'bandpass', freqStart: 2100 * jit, freqEnd: 600, q: 1.1, attack: 0.002, dur: 0.08, gain: 0.22,
+      });
+
+    } else if (type === 'bow') {
+      // Taut string release + soft air zip
+      this._playThump(now, { fStart: 240 * jit, fEnd: 115, attack: 0.002, dur: 0.07, gain: 0.18 });
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'bandpass', freqStart: 1200 * jit, freqEnd: 420, q: 0.9, attack: 0.005, dur: 0.085, gain: 0.16,
+      });
+
+    } else if (type === 'potion') {
+      // Crisp splash-bottle shimmer + water splash
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'highpass', freqStart: 1800 * jit, freqEnd: 950, q: 0.7, attack: 0.002, dur: 0.12, gain: 0.22,
+      });
+      [1560, 2140, 2720].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const t = now + idx * 0.014;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f * jit, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.038, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+        osc.connect(g); g.connect(this.inputBus);
+        osc.start(t); osc.stop(t + 0.075);
       });
 
     } else if (type === 'kill') {

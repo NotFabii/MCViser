@@ -46,7 +46,11 @@ from mcsim import (
     MCSim,
     SimConfig,
 )
-from mcsim.scripted_bots import scripted_wtap_policy
+from mcsim.scripted_bots import (
+    scripted_axe_policy,
+    scripted_diapot_policy,
+    scripted_wtap_policy,
+)
 
 try:
     import torch
@@ -62,9 +66,9 @@ except Exception as exc:
 
 
 def decode_action_numpy(act_idx: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Decode factorized int16 [1, 8] -> (disc int8[1, 7], aim float32[1, 2])."""
+    """Decode factorized int16 [1, 8 or 10] -> (disc int8[1, 8], aim float32[1, 2])."""
     a = act_idx.astype(np.int64)
-    disc = np.zeros((1, 7), dtype=np.int8)
+    disc = np.zeros((1, 8), dtype=np.int8)
     aim = np.zeros((1, 2), dtype=np.float32)
     axis = np.array(AXIS_VALS, dtype=np.int8)
     yaw_lut = np.array(YAW_BINS_DEG, dtype=np.float32)
@@ -76,7 +80,12 @@ def decode_action_numpy(act_idx: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     disc[0, 3] = a[0, 3]
     disc[0, 4] = a[0, 4]
     disc[0, 5] = a[0, 5]
-    disc[0, 6] = 0
+    if a.shape[1] >= 10:
+        disc[0, 6] = a[0, 8]
+        disc[0, 7] = a[0, 9]
+    else:
+        disc[0, 6] = 0
+        disc[0, 7] = 0
     aim[0, 0] = yaw_lut[a[0, 6]]
     aim[0, 1] = pitch_lut[a[0, 7]]
     return disc, aim
@@ -101,6 +110,7 @@ class PolicyAgent:
             ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
             mcfg_dict = dict(ckpt["config"]["model"])
             mcfg_dict["amp"] = "none"
+            mcfg_dict.setdefault("kit", ckpt["config"].get("env", {}).get("kit", "sword"))
             mcfg = ModelConfig(**mcfg_dict)
             model = SwordActorCritic(mcfg).cpu().float().eval()
             model.load_state_dict(ckpt["model"])
@@ -110,18 +120,17 @@ class PolicyAgent:
             it = ckpt.get("iteration", "?")
             steps = ckpt.get("total_agent_steps", 0)
             self.label = f"{ckpt_path.stem} (it {it}, {steps/1e6:.1f}M)"
-            print(f"[MCViser] Loaded checkpoint: {self.label}")
+            print(f"[MCViser] Loaded checkpoint ({mcfg.kit}): {self.label}")
             return True
         except Exception as exc:
-            # Checkpoint might still be mid-write; retry next poll
             print(f"[MCViser] Skipping checkpoint load ({ckpt_path.name}): {exc}")
             return False
 
     def act(self, obs_1: np.ndarray, deterministic: bool = False) -> Tuple[np.ndarray, np.ndarray]:
         if self.model is None or not HAS_TORCH:
-            return scripted_wtap_policy(obs_1.reshape(1, 1, 44))
+            return scripted_wtap_policy(obs_1.reshape(1, 1, -1))
         with torch.no_grad():
-            x = torch.from_numpy(obs_1.astype(np.float32)).unsqueeze(0)
+            x = torch.from_numpy(obs_1[: self.model.obs_dim].astype(np.float32)).unsqueeze(0)
             logits = self.model.actor_logits(x)
             dist = FactorizedCategorical(logits, self.model.nvec)
             idx = (dist.mode() if deterministic else dist.sample()).numpy()
@@ -136,17 +145,10 @@ class ViserEngine:
         self.lock = threading.Lock()
         self.clients: List[queue.Queue] = []
 
-        self.cfg = SimConfig.default_sword()
-        self.cfg.arena_half_x = 12.0
-        self.cfg.arena_half_z = 12.0
-        self.cfg.max_ticks = 1200
-        self.cfg.spawn_distance_min = 5.0
-        self.cfg.spawn_distance_max = 8.0
-        self.cfg.auto_reset = 1
-        self.cfg.seed = 2026
-
+        self.kit = "sword"  # "sword" | "axe" | "diapot"
+        self.cfg = self._make_kit_config(self.kit)
         self.sim = MCSim(num_envs=1, config=self.cfg, device_id=0)
-        self.obs = self.sim.reset_numpy()  # [1, 2, 44]
+        self.obs = self.sim.reset_numpy()  # [1, 2, 76]
 
         # Control state
         self.p0_mode = "latest"     # "latest" | "scripted" | "<path>"
@@ -203,19 +205,60 @@ class ViserEngine:
             except Exception:
                 pass
 
+    @staticmethod
+    def _make_kit_config(kit: str) -> SimConfig:
+        k = kit.lower()
+        if k == "axe":
+            cfg = SimConfig.default_axe()
+            cfg.max_ticks = 2400
+            cfg.spawn_distance_min = 6.0
+            cfg.spawn_distance_max = 10.0
+        elif k == "diapot":
+            cfg = SimConfig.default_diapot()
+            cfg.max_ticks = 3600
+            cfg.spawn_distance_min = 6.0
+            cfg.spawn_distance_max = 10.0
+        else:
+            cfg = SimConfig.default_sword()
+            cfg.max_ticks = 1200
+            cfg.spawn_distance_min = 5.0
+            cfg.spawn_distance_max = 8.0
+        cfg.arena_half_x = 12.0
+        cfg.arena_half_z = 12.0
+        cfg.auto_reset = 1
+        cfg.seed = 2026
+        return cfg
+
+    def _switch_kit(self, kit: str) -> None:
+        k = kit.lower()
+        if k not in ("sword", "axe", "diapot") or k == self.kit:
+            return
+        self.kit = k
+        self.sim.close()
+        self.cfg = self._make_kit_config(self.kit)
+        self.sim = MCSim(num_envs=1, config=self.cfg, device_id=0)
+        self.obs = self.sim.reset_numpy()
+        self.wins = [0, 0]
+
+    def _scripted_label(self) -> str:
+        return {"sword": "Scripted W-Tapper", "axe": "Scripted Axe Bot", "diapot": "Scripted DiaPot Bot"}[self.kit]
+
     def _resolve_agent(self, mode: str, agent: PolicyAgent) -> Tuple[str, Optional[PolicyAgent]]:
         if mode == "scripted":
-            return "Scripted W-Tapper", None
+            return self._scripted_label(), None
         if mode == "latest":
-            if self.available_ckpts:
-                path = Path(self.available_ckpts[0]["path"])
+            # Pick newest checkpoint matching active kit (if any), else fallback to scripted bot for this kit
+            for item in self.available_ckpts:
+                path = Path(item["path"])
                 if agent.load(path):
-                    return agent.label, agent
-            return "Scripted W-Tapper (waiting for ckpt)", None
+                    ckpt_kit = getattr(agent.model.cfg, "kit", "sword").lower() if agent.model is not None else "sword"
+                    if ckpt_kit == self.kit:
+                        return agent.label, agent
+            return f"{self._scripted_label()} (no {self.kit} ckpt)", None
         path = Path(mode)
         if agent.load(path):
             return agent.label, agent
-        return "Scripted W-Tapper", None
+        return self._scripted_label(), None
 
     def _serialize_player(self, st: Any, obs_vec: np.ndarray, dmg_dealt: float, dmg_taken: float, flags: int) -> Dict[str, Any]:
         return {
@@ -236,6 +279,19 @@ class ViserEngine:
             "ground": bool(st.on_ground),
             "sprint": bool(st.is_sprinting),
             "crouch": bool(st.is_crouching),
+            "slot": int(st.selected_slot),
+            "use_kind": int(st.use_kind),
+            "use_ticks": int(st.use_ticks),
+            "blocking": bool(st.use_kind == 1 and st.use_ticks >= 5 and st.shield_cooldown == 0),
+            "shield_cd": int(st.shield_cooldown),
+            "xbow": bool(st.crossbow_loaded),
+            "arrows": int(st.arrows),
+            "heal_pots": int(st.heal_pots),
+            "speed_pots": int(st.speed_pots),
+            "str_pots": int(st.strength_pots),
+            "food_items": int(st.food_items),
+            "speed_ticks": int(st.speed_ticks),
+            "str_ticks": int(st.strength_ticks),
             "dealt": round(float(dmg_dealt), 3),
             "taken": round(float(dmg_taken), 3),
             "flags": int(flags),
@@ -246,11 +302,15 @@ class ViserEngine:
         lbl0, ag0 = self._resolve_agent(self.p0_mode, self.agent0)
         lbl1, ag1 = self._resolve_agent(self.p1_mode, self.agent1)
 
-        disc = np.zeros((1, 2, 7), dtype=np.int8)
+        disc = np.zeros((1, 2, 8), dtype=np.int8)
         aim = np.zeros((1, 2, 2), dtype=np.float32)
 
-        # Compute scripted actions as fallback/opponent
-        s_disc, s_aim = scripted_wtap_policy(self.obs)
+        if self.kit == "axe":
+            s_disc, s_aim = scripted_axe_policy(self.obs)
+        elif self.kit == "diapot":
+            s_disc, s_aim = scripted_diapot_policy(self.obs)
+        else:
+            s_disc, s_aim = scripted_wtap_policy(self.obs)
 
         if ag0 is None:
             disc[0, 0] = s_disc[0, 0]
@@ -279,7 +339,24 @@ class ViserEngine:
             self.wins[1] += 1
 
         states, ticks = self.sim.get_states()
+        projs_raw = self.sim.get_projectiles()
+        proj_list = []
+        for pr in projs_raw:
+            if int(pr.kind) != 0:
+                proj_list.append({
+                    "x": round(float(pr.x), 3),
+                    "y": round(float(pr.y), 3),
+                    "z": round(float(pr.z), 3),
+                    "vx": round(float(pr.vx), 3),
+                    "vy": round(float(pr.vy), 3),
+                    "vz": round(float(pr.vz), 3),
+                    "owner": int(pr.owner),
+                    "kind": int(pr.kind),
+                    "crit": bool(pr.is_crit),
+                })
+
         return {
+            "kit": self.kit,
             "tick": int(ticks[0]),
             "done": int(out.dones[0]),
             "wins": [self.wins[0], self.wins[1]],
@@ -289,6 +366,7 @@ class ViserEngine:
                 self._serialize_player(states[0], self.obs[0, 0], out.damage_dealt[0, 0], out.damage_taken[0, 0], f0),
                 self._serialize_player(states[1], self.obs[0, 1], out.damage_dealt[0, 1], out.damage_taken[0, 1], f1),
             ],
+            "proj": proj_list,
             "train": self.latest_train_metrics,
         }
 
@@ -330,6 +408,8 @@ class ViserEngine:
 
     def apply_control(self, body: Dict[str, Any]) -> Dict[str, Any]:
         with self.lock:
+            if "kit" in body:
+                self._switch_kit(str(body["kit"]))
             if "p0_mode" in body:
                 self.p0_mode = str(body["p0_mode"])
             if "p1_mode" in body:
@@ -351,6 +431,7 @@ class ViserEngine:
     def get_status(self) -> Dict[str, Any]:
         self.scan_checkpoints()
         return {
+            "kit": self.kit,
             "p0_mode": self.p0_mode,
             "p1_mode": self.p1_mode,
             "speed": self.speed,
@@ -380,6 +461,11 @@ LOCAL_TEX_CANDIDATES: Dict[str, List[str]] = {
     "skins/fighter_crimson.png":     ["assets/minecraft/textures/entity/player/wide/alex.png", "assets/minecraft/textures/entity/alex.png"],
     "skins/fighter_classic.png":     ["assets/minecraft/textures/entity/player/wide/steve.png", "assets/minecraft/textures/entity/steve.png"],
     "items/crystal_sword.png":       ["assets/minecraft/textures/item/diamond_sword.png", "assets/minecraft/textures/items/diamond_sword.png"],
+    "items/crystal_axe.png":         ["assets/minecraft/textures/item/diamond_axe.png", "assets/minecraft/textures/items/diamond_axe.png"],
+    "items/wooden_bow.png":          ["assets/minecraft/textures/item/bow.png", "assets/minecraft/textures/items/bow_standby.png"],
+    "items/crossbow.png":            ["assets/minecraft/textures/item/crossbow_standby.png", "assets/minecraft/textures/item/crossbow_arrow.png"],
+    "items/splash_potion.png":       ["assets/minecraft/textures/item/splash_potion.png", "assets/minecraft/textures/items/potion_bottle_splash.png"],
+    "items/golden_carrot.png":       ["assets/minecraft/textures/item/golden_carrot.png", "assets/minecraft/textures/items/carrot_golden.png"],
     "armor/crystal_armor.png":       ["assets/minecraft/textures/entity/equipment/humanoid/diamond.png", "assets/minecraft/textures/models/armor/diamond_layer_1.png"],
     "armor/crystal_leggings.png":    ["assets/minecraft/textures/entity/equipment/humanoid_leggings/diamond.png", "assets/minecraft/textures/models/armor/diamond_layer_2.png"],
     "hud/heart_full.png":            ["assets/minecraft/textures/gui/sprites/hud/heart/full.png"],
@@ -396,8 +482,12 @@ LOCAL_SOUND_PREFIXES: Dict[str, List[str]] = {
     "nodamage":  ["minecraft/sounds/entity/player/attack/nodamage"],
     "sweep":     ["minecraft/sounds/entity/player/attack/sweep"],
     "hurt":      ["minecraft/sounds/damage/hit"],
-    "step":      ["minecraft/sounds/step/stone"],
-    "kill":      ["minecraft/sounds/random/levelup"],
+    "step":         ["minecraft/sounds/step/stone"],
+    "kill":         ["minecraft/sounds/random/levelup"],
+    "shield_block": ["minecraft/sounds/item/shield/block"],
+    "shield_break": ["minecraft/sounds/item/shield/break"],
+    "bow":          ["minecraft/sounds/random/bow", "minecraft/sounds/item/crossbow/shoot"],
+    "potion":       ["minecraft/sounds/random/glass"],
 }
 
 
