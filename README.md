@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" alt="MCGym Logo" width="140" />
+</p>
+
 # MCViser — Live 3D WebGL Visualizer for Modern Minecraft PvP RL
 
 A zero-dependency browser-based 3D WebGL visualizer for [MCSim](https://github.com/NotFabii/MCSim) and [MCGym-PPO](https://github.com/NotFabii/MCGym-PPO). Watch live training checkpoints, self-play matchups, or head-to-head evaluations in real time with built-in copyright-free voxel assets, natural acoustic foley SFX, drag-and-drop `.zip` Resource Pack hot-swapping, and one-click **read-only** streaming from your local Minecraft installation.
