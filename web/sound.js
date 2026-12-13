@@ -151,11 +151,16 @@ export class SoundEngine {
   async loadCustomSoundUrls(soundUrlMap) {
     this.ensureContext();
     const nextBuffers = {};
-    const tasks = [];
+    const queue = [];
     for (const [cat, urls] of Object.entries(soundUrlMap)) {
       nextBuffers[cat] = [];
-      for (const url of urls) {
-        tasks.push(
+      for (const url of urls) queue.push([cat, url]);
+    }
+    // Load in small batches of 3 so we never starve Chrome's 6-connection HTTP/1.1 limit
+    for (let i = 0; i < queue.length; i += 3) {
+      const batch = queue.slice(i, i + 3);
+      await Promise.all(
+        batch.map(([cat, url]) =>
           fetch(url)
             .then((r) => (r.ok ? r.arrayBuffer() : null))
             .then((ab) => (ab ? this.ctx.decodeAudioData(ab) : null))
@@ -163,10 +168,9 @@ export class SoundEngine {
               if (decoded) nextBuffers[cat].push(decoded);
             })
             .catch(() => {})
-        );
-      }
+        )
+      );
     }
-    await Promise.all(tasks);
     this.customBuffers = {};
     for (const [cat, list] of Object.entries(nextBuffers)) {
       if (list.length > 0) this.customBuffers[cat] = list;

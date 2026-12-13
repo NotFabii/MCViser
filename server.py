@@ -521,6 +521,7 @@ class LocalMinecraftAssets:
         self.lock = threading.Lock()
         self.jar_path: Optional[Path] = None
         self.tex_entries: Dict[str, str] = {}
+        self.tex_bytes: Dict[str, bytes] = {}
         self.sound_hashes: Dict[str, List[str]] = {}
         self.hash_to_path: Dict[str, Path] = {}
         self.version_label: str = ""
@@ -630,12 +631,17 @@ class LocalMinecraftAssets:
         version = m.group(1) if m else chosen_jar.stem
 
         tex_entries: Dict[str, str] = {}
+        tex_bytes: Dict[str, bytes] = {}
         with zipfile.ZipFile(chosen_jar, "r") as zf:
             names = set(zf.namelist())
             for slot, paths in LOCAL_TEX_CANDIDATES.items():
                 for cand in paths:
                     if cand in names:
                         tex_entries[slot] = cand
+                        try:
+                            tex_bytes[slot] = zf.read(cand)
+                        except Exception:
+                            pass
                         break
 
         # Find newest asset index that contains combat sounds on disk
@@ -671,6 +677,7 @@ class LocalMinecraftAssets:
         with self.lock:
             self.jar_path = chosen_jar
             self.tex_entries = tex_entries
+            self.tex_bytes = tex_bytes
             self.sound_hashes = sound_hashes
             self.hash_to_path = hash_to_path
             self.version_label = version
@@ -690,6 +697,9 @@ class LocalMinecraftAssets:
 
     def read_texture(self, slot: str) -> Optional[bytes]:
         with self.lock:
+            cached = self.tex_bytes.get(slot)
+            if cached is not None:
+                return cached
             jar = self.jar_path
             entry = self.tex_entries.get(slot)
         if not jar or not entry:
@@ -765,7 +775,7 @@ def make_handler(engine: ViserEngine, local_mc: LocalMinecraftAssets):
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", "private, max-age=3600")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
@@ -778,7 +788,7 @@ def make_handler(engine: ViserEngine, local_mc: LocalMinecraftAssets):
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "audio/ogg")
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", "private, max-age=3600")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
