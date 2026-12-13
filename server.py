@@ -169,9 +169,26 @@ class ViserEngine:
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
+    @staticmethod
+    def _detect_run_kit(ckpt_path: Path) -> str:
+        # Fast O(1) lookup via sibling run config.json (avoids ever calling torch.load during scans!)
+        cfg_file = ckpt_path.parent.parent / "config.json"
+        if cfg_file.exists():
+            try:
+                data = json.loads(cfg_file.read_text(encoding="utf-8"))
+                return str(data.get("env", {}).get("kit", data.get("model", {}).get("kit", "sword"))).lower()
+            except Exception:
+                pass
+        run_name = ckpt_path.parent.parent.name.lower()
+        if "diapot" in run_name:
+            return "diapot"
+        if "axe" in run_name:
+            return "axe"
+        return "sword"
+
     def scan_checkpoints(self) -> None:
         now = time.time()
-        if now - self.last_ckpt_scan < 2.0:
+        if now - self.last_ckpt_scan < 3.0:
             return
         self.last_ckpt_scan = now
         ckpts: List[Tuple[float, Path]] = []
@@ -186,12 +203,13 @@ class ViserEngine:
             {
                 "path": str(p),
                 "name": f"{p.parent.parent.name}/{p.name}",
+                "kit": self._detect_run_kit(p),
                 "mtime": m,
             }
             for m, p in ckpts[:40]
         ]
 
-        # Read latest metrics.jsonl line if present
+        # Read latest metrics.jsonl tail efficiently without loading entire huge file
         metrics_files = sorted(
             self.runs_dir.rglob("metrics.jsonl") if self.runs_dir.exists() else [],
             key=lambda p: p.stat().st_mtime,
@@ -199,9 +217,13 @@ class ViserEngine:
         )
         if metrics_files:
             try:
-                lines = metrics_files[0].read_text(encoding="utf-8").strip().splitlines()
-                if lines:
-                    self.latest_train_metrics = json.loads(lines[-1])
+                with metrics_files[0].open("rb") as f:
+                    f.seek(0, os.SEEK_END)
+                    sz = f.tell()
+                    f.seek(max(0, sz - 4096))
+                    tail = f.read().decode("utf-8", errors="ignore").strip().splitlines()
+                if tail:
+                    self.latest_train_metrics = json.loads(tail[-1])
             except Exception:
                 pass
 
@@ -247,13 +269,13 @@ class ViserEngine:
         if mode == "scripted":
             return self._scripted_label(), None
         if mode == "latest":
-            # Pick newest checkpoint matching active kit (if any), else fallback to scripted bot for this kit
+            # Filter using pre-cached kit tag — zero repeated torch.load()!
             for item in self.available_ckpts:
-                path = Path(item["path"])
-                if agent.load(path):
-                    ckpt_kit = getattr(agent.model.cfg, "kit", "sword").lower() if agent.model is not None else "sword"
-                    if ckpt_kit == self.kit:
-                        return agent.label, agent
+                if item.get("kit", "sword") != self.kit:
+                    continue
+                if agent.load(Path(item["path"])):
+                    return agent.label, agent
+                break
             return f"{self._scripted_label()} (no {self.kit} ckpt)", None
         path = Path(mode)
         if agent.load(path):
@@ -339,21 +361,22 @@ class ViserEngine:
             self.wins[1] += 1
 
         states, ticks = self.sim.get_states()
-        projs_raw = self.sim.get_projectiles()
         proj_list = []
-        for pr in projs_raw:
-            if int(pr.kind) != 0:
-                proj_list.append({
-                    "x": round(float(pr.x), 3),
-                    "y": round(float(pr.y), 3),
-                    "z": round(float(pr.z), 3),
-                    "vx": round(float(pr.vx), 3),
-                    "vy": round(float(pr.vy), 3),
-                    "vz": round(float(pr.vz), 3),
-                    "owner": int(pr.owner),
-                    "kind": int(pr.kind),
-                    "crit": bool(pr.is_crit),
-                })
+        if self.kit != "sword":
+            projs_raw = self.sim.get_projectiles()
+            for pr in projs_raw:
+                if int(pr.kind) != 0:
+                    proj_list.append({
+                        "x": round(float(pr.x), 3),
+                        "y": round(float(pr.y), 3),
+                        "z": round(float(pr.z), 3),
+                        "vx": round(float(pr.vx), 3),
+                        "vy": round(float(pr.vy), 3),
+                        "vz": round(float(pr.vz), 3),
+                        "owner": int(pr.owner),
+                        "kind": int(pr.kind),
+                        "crit": bool(pr.is_crit),
+                    })
 
         return {
             "kit": self.kit,
