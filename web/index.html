@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCViser — Live 3D Sword PvP Visualizer</title>
+  <link rel="stylesheet" href="/web/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="crosshair"></div>
+
+  <!-- Top PvP HUD -->
+  <div id="hud-top">
+    <div class="fighter-card">
+      <div class="fighter-header">
+        <span class="badge p0">P1</span>
+        <span id="p0-name">Latest Checkpoint</span>
+      </div>
+      <div class="hearts-row" id="p0-hearts"></div>
+      <div class="bars-row">
+        <span id="p0-hp-txt">20.0 HP</span>
+        <div class="cd-track"><div class="cd-fill" id="p0-cd"></div></div>
+        <span id="p0-state">IDLE</span>
+      </div>
+    </div>
+
+    <div class="score-center">
+      <div class="score-nums">
+        <span class="s0" id="score-0">0</span>
+        <span class="sep">:</span>
+        <span class="s1" id="score-1">0</span>
+      </div>
+      <div class="tick-meta" id="tick-meta">Tick 0 • 1.0×</div>
+    </div>
+
+    <div class="fighter-card right">
+      <div class="fighter-header">
+        <span id="p1-name">Scripted W-Tapper</span>
+        <span class="badge p1">P2</span>
+      </div>
+      <div class="hearts-row" id="p1-hearts"></div>
+      <div class="bars-row">
+        <span id="p1-state">IDLE</span>
+        <div class="cd-track"><div class="cd-fill" id="p1-cd"></div></div>
+        <span id="p1-hp-txt">20.0 HP</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Top-Right Buttons -->
+  <div id="quick-actions">
+    <button class="icon-btn" id="btn-mute" title="Toggle Audio (M)">🔊 Sound On</button>
+    <button class="icon-btn" id="btn-toggle-panel" title="Toggle Settings (O)">⚙ Settings</button>
+  </div>
+
+  <!-- Collapsible Interactive Settings Overlay -->
+  <div id="settings-panel">
+    <!-- Audio -->
+    <div class="section">
+      <div class="section-title">Audio & Sound</div>
+      <label class="toggle-row">
+        <span>Mute Audio</span>
+        <input type="checkbox" id="chk-mute" />
+      </label>
+      <div class="row">
+        <label for="rng-volume">Volume</label>
+        <input type="range" id="rng-volume" min="0" max="100" value="65" />
+        <span id="lbl-volume" style="width:32px;text-align:right">65%</span>
+      </div>
+    </div>
+
+    <!-- Resource Pack ZIP Hot-Swap -->
+    <div class="section">
+      <div class="section-title">Resource Pack (.zip) & Skins</div>
+      <div class="dropzone" id="pack-dropzone">
+        <strong>📦 Drop Resource Pack (.zip) here</strong>
+        <span>or click to browse (standard layout, textures, skins & sounds)</span>
+        <input type="file" id="file-pack" accept=".zip" hidden />
+      </div>
+      <div class="btn-group">
+        <button class="btn" id="btn-local-mc" title="Streams textures & sounds directly from your existing Minecraft installation without copying any files">⛏ Load Local Minecraft Assets</button>
+      </div>
+      <div class="btn-group">
+        <button class="btn" id="btn-skin-p0">P1 Skin .png</button>
+        <button class="btn" id="btn-skin-p1">P2 Skin .png</button>
+        <button class="btn" id="btn-pack-reset">Reset Pack</button>
+      </div>
+      <div class="btn-group">
+        <a class="btn" href="/assets/default_pack.zip" download="mcviser-default-pack.zip" style="text-decoration:none;text-align:center">⬇ Download Template Pack (.zip)</a>
+      </div>
+      <input type="file" id="file-skin-p0" accept="image/png" hidden />
+      <input type="file" id="file-skin-p1" accept="image/png" hidden />
+      <div id="pack-status">Built-in Original Voxel Pack (CC0/MIT)</div>
+    </div>
+
+    <!-- Matchup & Playback -->
+    <div class="section">
+      <div class="section-title">Matchup & Simulation</div>
+      <div class="row">
+        <label for="sel-p0">Player 1 (Blue)</label>
+        <select id="sel-p0"></select>
+      </div>
+      <div class="row">
+        <label for="sel-p1">Player 2 (Red)</label>
+        <select id="sel-p1"></select>
+      </div>
+      <div class="row">
+        <label for="sel-speed">Speed</label>
+        <div class="btn-group" id="speed-btns" style="flex:1;justify-content:flex-end">
+          <button class="btn" data-speed="0.25">0.25×</button>
+          <button class="btn" data-speed="0.5">0.5×</button>
+          <button class="btn active" data-speed="1">1×</button>
+          <button class="btn" data-speed="2">2×</button>
+          <button class="btn" data-speed="4">4×</button>
+        </div>
+      </div>
+      <div class="btn-group">
+        <button class="btn" id="btn-pause">⏸ Pause</button>
+        <button class="btn" id="btn-step">⏭ +1 Tick</button>
+        <button class="btn" id="btn-reset">↻ Reset</button>
+        <button class="btn" id="btn-reset-score">0:0</button>
+      </div>
+      <label class="toggle-row">
+        <span>Deterministic Policy (Argmax)</span>
+        <input type="checkbox" id="chk-det" />
+      </label>
+    </div>
+
+    <!-- Camera & Arena Look -->
+    <div class="section">
+      <div class="section-title">Camera & Arena</div>
+      <div class="row">
+        <label for="sel-cam">Camera</label>
+        <select id="sel-cam">
+          <option value="autotrack" selected>Spectator Auto-Track</option>
+          <option value="orbit">Free Orbit Camera</option>
+          <option value="fp0">First-Person P1</option>
+          <option value="fp1">First-Person P2</option>
+          <option value="top">Top-Down Tactical</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="sel-theme">Arena Blocks</label>
+        <select id="sel-theme">
+          <option value="stone" selected>Stone Bricks Arena</option>
+          <option value="deepslate">Deepslate Obsidian</option>
+          <option value="quartz">Quartz Temple</option>
+          <option value="meadow">Meadow & Wood</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="sel-time">Lighting</label>
+        <select id="sel-time">
+          <option value="day" selected>Day (Clear)</option>
+          <option value="sunset">Sunset</option>
+          <option value="night">Night Arena</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Visual & PvP Debug Overlays -->
+    <div class="section">
+      <div class="section-title">PvP Overlays</div>
+      <label class="toggle-row">
+        <span>Show Crystal Armor</span>
+        <input type="checkbox" id="chk-armor" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Show Hitboxes (F3+B)</span>
+        <input type="checkbox" id="chk-hitboxes" />
+      </label>
+      <label class="toggle-row">
+        <span>3.0-Block Reach Rays</span>
+        <input type="checkbox" id="chk-reach" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Velocity / KB Vectors</span>
+        <input type="checkbox" id="chk-vel" />
+      </label>
+      <label class="toggle-row">
+        <span>Crit & Hit Particles</span>
+        <input type="checkbox" id="chk-particles" checked />
+      </label>
+    </div>
+  </div>
+
+  <!-- Live Training Progress Bar -->
+  <div id="train-bar">
+    <span class="dot"></span>
+    <span id="train-info">Connecting to live training...</span>
+  </div>
+
+  <script type="module" src="/web/app.js"></script>
+</body>
+</html>

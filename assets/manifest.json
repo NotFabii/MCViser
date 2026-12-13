@@ -1,0 +1,23 @@
+{
+  "textures": {
+    "blocks/stone_bricks.png": "/assets/textures/blocks/stone_bricks.png",
+    "blocks/chiseled_stone.png": "/assets/textures/blocks/chiseled_stone.png",
+    "blocks/polished_stone.png": "/assets/textures/blocks/polished_stone.png",
+    "blocks/deepslate_tiles.png": "/assets/textures/blocks/deepslate_tiles.png",
+    "blocks/polished_deepslate.png": "/assets/textures/blocks/polished_deepslate.png",
+    "blocks/quartz_tile.png": "/assets/textures/blocks/quartz_tile.png",
+    "blocks/quartz_pillar.png": "/assets/textures/blocks/quartz_pillar.png",
+    "blocks/wood_planks.png": "/assets/textures/blocks/wood_planks.png",
+    "blocks/meadow_turf.png": "/assets/textures/blocks/meadow_turf.png",
+    "blocks/arena_glass.png": "/assets/textures/blocks/arena_glass.png",
+    "skins/fighter_classic.png": "/assets/textures/skins/fighter_classic.png",
+    "skins/fighter_cobalt.png": "/assets/textures/skins/fighter_cobalt.png",
+    "skins/fighter_crimson.png": "/assets/textures/skins/fighter_crimson.png",
+    "armor/crystal_armor.png": "/assets/textures/armor/crystal_armor.png",
+    "items/crystal_sword.png": "/assets/textures/items/crystal_sword.png",
+    "hud/heart_full.png": "/assets/textures/hud/heart_full.png",
+    "hud/heart_half.png": "/assets/textures/hud/heart_half.png",
+    "hud/heart_empty.png": "/assets/textures/hud/heart_empty.png",
+    "particles/crit_star.png": "/assets/textures/particles/crit_star.png"
+  }
+}

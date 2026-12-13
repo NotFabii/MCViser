@@ -1,0 +1,980 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SoundEngine } from '/web/sound.js';
+import { loadResourcePackZip } from '/web/zip_pack.js';
+
+// Combat flag bitmasks (matches mcsim/constants.hpp)
+const FLAG_SWUNG           = 1 << 0;
+const FLAG_LANDED_HIT      = 1 << 1;
+const FLAG_WAS_CRIT        = 1 << 2;
+const FLAG_WAS_SPRINT_KB   = 1 << 3;
+const FLAG_BLOCKED_IFRAMES = 1 << 4;
+const FLAG_KILLED_OPPONENT = 1 << 5;
+const FLAG_DIED            = 1 << 6;
+
+const DEFAULT_TEXTURES = {
+  'blocks/stone_bricks.png':       '/assets/textures/blocks/stone_bricks.png',
+  'blocks/chiseled_stone.png':     '/assets/textures/blocks/chiseled_stone.png',
+  'blocks/polished_stone.png':     '/assets/textures/blocks/polished_stone.png',
+  'blocks/deepslate_tiles.png':    '/assets/textures/blocks/deepslate_tiles.png',
+  'blocks/polished_deepslate.png': '/assets/textures/blocks/polished_deepslate.png',
+  'blocks/quartz_tile.png':        '/assets/textures/blocks/quartz_tile.png',
+  'blocks/quartz_pillar.png':      '/assets/textures/blocks/quartz_pillar.png',
+  'blocks/wood_planks.png':        '/assets/textures/blocks/wood_planks.png',
+  'blocks/meadow_turf.png':        '/assets/textures/blocks/meadow_turf.png',
+  'blocks/arena_glass.png':        '/assets/textures/blocks/arena_glass.png',
+  'skins/fighter_cobalt.png':      '/assets/textures/skins/fighter_cobalt.png',
+  'skins/fighter_crimson.png':     '/assets/textures/skins/fighter_crimson.png',
+  'skins/fighter_classic.png':     '/assets/textures/skins/fighter_classic.png',
+  'items/crystal_sword.png':       '/assets/textures/items/crystal_sword.png',
+  'armor/crystal_armor.png':       '/assets/textures/armor/crystal_armor.png',
+  'armor/crystal_leggings.png':    null,
+  'hud/heart_full.png':            '/assets/textures/hud/heart_full.png',
+  'hud/heart_half.png':            '/assets/textures/hud/heart_half.png',
+  'hud/heart_empty.png':           '/assets/textures/hud/heart_empty.png',
+  'particles/crit_star.png':       '/assets/textures/particles/crit_star.png',
+};
+
+const ARENA_THEMES = {
+  stone:     { floor: 'blocks/polished_stone.png',    border: 'blocks/chiseled_stone.png', wall: 'blocks/stone_bricks.png',    pillar: 'blocks/chiseled_stone.png' },
+  deepslate: { floor: 'blocks/polished_deepslate.png',border: 'blocks/deepslate_tiles.png',wall: 'blocks/deepslate_tiles.png', pillar: 'blocks/polished_deepslate.png' },
+  quartz:    { floor: 'blocks/quartz_tile.png',       border: 'blocks/quartz_pillar.png',  wall: 'blocks/quartz_pillar.png',   pillar: 'blocks/quartz_pillar.png' },
+  meadow:    { floor: 'blocks/meadow_turf.png',       border: 'blocks/wood_planks.png',    wall: 'blocks/wood_planks.png',     pillar: 'blocks/chiseled_stone.png' },
+};
+
+const LIGHTING_PRESETS = {
+  day:    { bg: 0x7cb8ff, fog: 0x99ccff, sun: 0xfff8e7, sunInt: 1.45, hemiSky: 0x9ad0ff, hemiGnd: 0x4b5563, hemiInt: 0.75 },
+  sunset: { bg: 0x2c1b3d, fog: 0x5c3348, sun: 0xff9a52, sunInt: 1.55, hemiSky: 0xf4a261, hemiGnd: 0x262033, hemiInt: 0.65 },
+  night:  { bg: 0x0b1020, fog: 0x101830, sun: 0x89b4fa, sunInt: 0.95, hemiSky: 0x3b4d7a, hemiGnd: 0x111522, hemiInt: 0.60 },
+};
+
+// Active texture URL table (updated live when a user uploads a .zip pack or .png skin)
+const activeTexUrls = { ...DEFAULT_TEXTURES };
+const texLoader = new THREE.TextureLoader();
+const sound = new SoundEngine();
+
+function loadPixelTexture(url, repeatX = 1, repeatY = 1) {
+  const tex = texLoader.load(url);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  return tex;
+}
+
+/**
+ * Load an armor texture and automatically composite standard 64x32 Minecraft armor
+ * (humanoid layer 1 + optional leggings layer 2) onto an in-memory 64x64 CanvasTexture
+ * so all 4 armor pieces (helmet, chestplate, both arms, leggings, both boots) map cleanly.
+ */
+function loadImageEl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function loadArmorTexture(layer1Url, layer2Url = null) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  Promise.all([
+    loadImageEl(layer1Url),
+    layer2Url ? loadImageEl(layer2Url).catch(() => null) : Promise.resolve(null),
+  ]).then(([img1, img2]) => {
+    ctx.clearRect(0, 0, 64, 64);
+    if (img1.width === img1.height) {
+      // Built-in 64x64 unified armor atlas
+      ctx.drawImage(img1, 0, 0, 64, 64);
+    } else {
+      // Standard 64x32 Minecraft armor atlas (layer 1: helmet/chest/arms/boots, layer 2: belt/leggings)
+      const sw = img1.width / 64;
+      const sh = img1.height / 32;
+      if (img2) {
+        const lsw = img2.width / 64;
+        const lsh = img2.height / 32;
+        // Leggings torso belt -> torso (16,16,24,16)
+        ctx.drawImage(img2, 16 * lsw, 16 * lsh, 24 * lsw, 16 * lsh, 16, 16, 24, 16);
+        // Leggings legs -> R-Leg (0,16,16,16) and L-Leg (16,48,16,16)
+        ctx.drawImage(img2, 0, 16 * lsh, 16 * lsw, 16 * lsh, 0, 16, 16, 16);
+        ctx.drawImage(img2, 0, 16 * lsh, 16 * lsw, 16 * lsh, 16, 48, 16, 16);
+      }
+      // Layer 1 top half directly: Helmet (0,0), Chest (16,16), R-Arm (40,16), R-Boot (0,16)
+      ctx.drawImage(img1, 0, 0, img1.width, img1.height, 0, 0, 64, 32);
+      // Mirror R-Arm (40,16,16,16) -> L-Arm (32,48,16,16) & R-Boot (0,16,16,16) -> L-Boot (16,48,16,16)
+      ctx.drawImage(img1, 40 * sw, 16 * sh, 16 * sw, 16 * sh, 32, 48, 16, 16);
+      ctx.drawImage(img1, 0, 16 * sh, 16 * sw, 16 * sh, 16, 48, 16, 16);
+    }
+    tex.needsUpdate = true;
+  }).catch(() => {});
+
+  return tex;
+}
+
+/**
+ * Create a BoxGeometry with exact 64x64 humanoid voxel UV mapping.
+ * Unit scale: 1 pixel = (1 / 16) * 0.9375 blocks.
+ */
+const PX = (1.0 / 16.0) * 0.9375;
+
+function makeHumanoidBox(pw, ph, pd, u, v, inflate = 0.0) {
+  const geom = new THREE.BoxGeometry(pw * PX + inflate * 2, ph * PX + inflate * 2, pd * PX + inflate * 2);
+  const uv = geom.attributes.uv;
+
+  const setFace = (faceIdx, px, py, w, h) => {
+    const u0 = px / 64.0;
+    const u1 = (px + w) / 64.0;
+    const v1 = 1.0 - py / 64.0;
+    const v0 = 1.0 - (py + h) / 64.0;
+    const o = faceIdx * 4;
+    uv.setXY(o + 0, u0, v1);
+    uv.setXY(o + 1, u1, v1);
+    uv.setXY(o + 2, u0, v0);
+    uv.setXY(o + 3, u1, v0);
+  };
+
+  // Three.js BoxGeometry face order: +X (char left), -X (char right), +Y (top), -Y (bot), +Z (front), -Z (back)
+  setFace(0, u + pd + pw,      v + pd, pd, ph);
+  setFace(1, u,                v + pd, pd, ph);
+  setFace(2, u + pd,           v,      pw, pd);
+  setFace(3, u + pd + pw,      v,      pw, pd);
+  setFace(4, u + pd,           v + pd, pw, ph);
+  setFace(5, u + pd + pw + pd, v + pd, pw, ph);
+  uv.needsUpdate = true;
+  return geom;
+}
+
+/**
+ * Build a complete articulated 3D voxel fighter (head, torso, limbs, armor shell, crystal sword,
+ * team ring, F3+B hitbox, 3.0-block reach ray, velocity arrow).
+ */
+function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
+  const root = new THREE.Group();
+
+  const skinMat = new THREE.MeshLambertMaterial({
+    map: loadPixelTexture(skinUrl),
+    alphaTest: 0.1,
+  });
+  const armorMat = new THREE.MeshLambertMaterial({
+    map: loadArmorTexture(armorUrl, activeTexUrls['armor/crystal_leggings.png']),
+    transparent: true,
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+  });
+
+  const bodyRoot = new THREE.Group();
+  root.add(bodyRoot);
+
+  const addLimb = (pw, ph, pd, u, v, pivotPos, meshOffset, hasArmor = true) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(...pivotPos);
+    const mesh = new THREE.Mesh(makeHumanoidBox(pw, ph, pd, u, v, 0), skinMat);
+    mesh.position.set(...meshOffset);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    pivot.add(mesh);
+    let armorMesh = null;
+    if (hasArmor) {
+      armorMesh = new THREE.Mesh(makeHumanoidBox(pw, ph, pd, u, v, 0.024), armorMat);
+      armorMesh.position.set(...meshOffset);
+      armorMesh.castShadow = true;
+      pivot.add(armorMesh);
+    }
+    bodyRoot.add(pivot);
+    return { pivot, mesh, armorMesh };
+  };
+
+  // Legs: 4x12x4 px, hip at y = 12*PX
+  const legH = 12 * PX;
+  const bodyH = 12 * PX;
+  const rLeg = addLimb(4, 12, 4, 0, 16,  [-2 * PX, legH, 0], [0, -legH / 2, 0]);
+  const lLeg = addLimb(4, 12, 4, 16, 48, [ 2 * PX, legH, 0], [0, -legH / 2, 0]);
+  // Torso: 8x12x4 px
+  const torso = addLimb(8, 12, 4, 16, 16, [0, legH + bodyH / 2, 0], [0, 0, 0]);
+  // Arms: 4x12x4 px (shoulder at y = 24*PX, x = ±6*PX)
+  const rArm = addLimb(4, 12, 4, 40, 16, [-6 * PX, legH + bodyH - 2 * PX, 0], [0, -4 * PX, 0]);
+  const lArm = addLimb(4, 12, 4, 32, 48, [ 6 * PX, legH + bodyH - 2 * PX, 0], [0, -4 * PX, 0]);
+  // Head: 8x8x8 px (neck at y = 24*PX)
+  const head = addLimb(8, 8, 8, 0, 0, [0, legH + bodyH, 0], [0, 4 * PX, 0]);
+
+  // Crystal Sword in Right Hand (hilt at bottom-left, blade tip at top-right of 16x16 PNG)
+  const swordMat = new THREE.MeshBasicMaterial({
+    map: loadPixelTexture(swordUrl),
+    transparent: true,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+  });
+  const swordMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), swordMat);
+  swordMesh.position.set(0.0, -0.38, 0.35);
+  swordMesh.rotation.set(0, -Math.PI * 0.5, -0.26);
+  rArm.pivot.add(swordMesh);
+
+  // Subtle colored team ring under feet for instant P1 vs P2 readability
+  const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const teamRing = new THREE.Mesh(ringGeo, ringMat);
+  teamRing.position.y = 0.02;
+  root.add(teamRing);
+
+  // F3+B Exact Hitbox Wireframe (0.6 x 1.8 x 0.6)
+  const hbGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.6, 1.8, 0.6));
+  const hbMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+  const hitbox = new THREE.LineSegments(hbGeo, hbMat);
+  hitbox.position.y = 0.9;
+  hitbox.visible = false;
+  root.add(hitbox);
+
+  // 3.0-block exact survival reach ray
+  const reachGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, 3.0),
+  ]);
+  const reachMat = new THREE.LineBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.55 });
+  const reachRay = new THREE.Line(reachGeo, reachMat);
+  reachRay.position.y = 1.62;
+  root.add(reachRay);
+
+  // Velocity / Knockback debug arrow
+  const velArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1.0, 0), 1.0, 0xfbbf24);
+  velArrow.visible = false;
+  root.add(velArrow);
+
+  const armorMeshes = [rLeg.armorMesh, lLeg.armorMesh, torso.armorMesh, rArm.armorMesh, lArm.armorMesh, head.armorMesh];
+
+  return {
+    root,
+    bodyRoot,
+    skinMat,
+    armorMat,
+    swordMat,
+    armorMeshes,
+    rLeg, lLeg, torso, rArm, lArm, head,
+    hitbox,
+    reachRay,
+    velArrow,
+    walkPhase: 0,
+    swingTimer: 0,
+    stepTimer: 0,
+  };
+}
+
+// ============================================================================
+// Scene, Lighting, Arena & Particle System
+// ============================================================================
+const viewport = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+viewport.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 8.5, 13.5);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 1.2, 0);
+
+const hemiLight = new THREE.HemisphereLight(0x9ad0ff, 0x4b5563, 0.75);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff8e7, 1.45);
+sunLight.position.set(14, 24, 12);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 60;
+const sc = 16;
+sunLight.shadow.camera.left = -sc;
+sunLight.shadow.camera.right = sc;
+sunLight.shadow.camera.top = sc;
+sunLight.shadow.camera.bottom = -sc;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+function applyLighting(presetKey) {
+  const L = LIGHTING_PRESETS[presetKey] || LIGHTING_PRESETS.day;
+  scene.background = new THREE.Color(L.bg);
+  scene.fog = new THREE.Fog(L.fog, 28, 85);
+  sunLight.color.setHex(L.sun);
+  sunLight.intensity = L.sunInt;
+  hemiLight.color.setHex(L.hemiSky);
+  hemiLight.groundColor.setHex(L.hemiGnd);
+  hemiLight.intensity = L.hemiInt;
+}
+applyLighting('day');
+
+// Build Voxel Arena (24x24 floor, solid 2-block wall + translucent glass barrier + corner pillars)
+const arenaGroup = new THREE.Group();
+scene.add(arenaGroup);
+
+const arenaMats = {
+  floor:  new THREE.MeshLambertMaterial(),
+  border: new THREE.MeshLambertMaterial(),
+  wall:   new THREE.MeshLambertMaterial(),
+  pillar: new THREE.MeshLambertMaterial(),
+  glass:  new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.45, depthWrite: false }),
+};
+
+let currentTheme = 'stone';
+function refreshArenaTextures() {
+  const th = ARENA_THEMES[currentTheme] || ARENA_THEMES.stone;
+  arenaMats.floor.map  = loadPixelTexture(activeTexUrls[th.floor], 24, 24);
+  arenaMats.border.map = loadPixelTexture(activeTexUrls[th.border], 24, 1);
+  arenaMats.wall.map   = loadPixelTexture(activeTexUrls[th.wall], 24, 2);
+  arenaMats.pillar.map = loadPixelTexture(activeTexUrls[th.pillar], 1, 6);
+  arenaMats.glass.map  = loadPixelTexture(activeTexUrls['blocks/arena_glass.png'], 24, 4);
+  Object.values(arenaMats).forEach((m) => (m.needsUpdate = true));
+}
+
+function buildArena(halfX = 12, halfZ = 12) {
+  arenaGroup.clear();
+  const W = halfX * 2;
+  const D = halfZ * 2;
+
+  // Main Floor (y = 0)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 1, D), arenaMats.floor);
+  floor.position.set(0, -0.5, 0);
+  floor.receiveShadow = true;
+  arenaGroup.add(floor);
+
+  // Subtle center combat ring marker
+  const cRingGeo = new THREE.RingGeometry(2.95, 3.05, 48);
+  cRingGeo.rotateX(-Math.PI / 2);
+  const cRing = new THREE.Mesh(cRingGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22 }));
+  cRing.position.y = 0.01;
+  arenaGroup.add(cRing);
+
+  // 4 Outer Solid Walls (height 2 blocks) + Glass Barrier above (height 4 blocks)
+  const wallSpecs = [
+    { x: 0, z: -halfZ - 0.5, w: W + 2, d: 1 },
+    { x: 0, z:  halfZ + 0.5, w: W + 2, d: 1 },
+    { x: -halfX - 0.5, z: 0, w: 1, d: D },
+    { x:  halfX + 0.5, z: 0, w: 1, d: D },
+  ];
+  for (const ws of wallSpecs) {
+    const low = new THREE.Mesh(new THREE.BoxGeometry(ws.w, 2, ws.d), arenaMats.wall);
+    low.position.set(ws.x, 1, ws.z);
+    low.castShadow = true;
+    low.receiveShadow = true;
+    arenaGroup.add(low);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(ws.w, 4, ws.d), arenaMats.glass);
+    glass.position.set(ws.x, 4, ws.z);
+    arenaGroup.add(glass);
+  }
+
+  // Corner & Midpoint Decorative Pillars
+  const pillarCoords = [
+    [-halfX - 0.5, -halfZ - 0.5],
+    [ halfX + 0.5, -halfZ - 0.5],
+    [-halfX - 0.5,  halfZ + 0.5],
+    [ halfX + 0.5,  halfZ + 0.5],
+    [0, -halfZ - 0.5], [0, halfZ + 0.5],
+    [-halfX - 0.5, 0], [halfX + 0.5, 0],
+  ];
+  for (const [px, pz] of pillarCoords) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.15, 6.4, 1.15), arenaMats.pillar);
+    pil.position.set(px, 3.2, pz);
+    pil.castShadow = true;
+    pil.receiveShadow = true;
+    arenaGroup.add(pil);
+  }
+  refreshArenaTextures();
+}
+buildArena(12, 12);
+
+// Create Player 1 (Cobalt) & Player 2 (Crimson)
+const rigs = [
+  createFighterRig(activeTexUrls['skins/fighter_cobalt.png'],  activeTexUrls['armor/crystal_armor.png'], activeTexUrls['items/crystal_sword.png'], 0x38bdf8),
+  createFighterRig(activeTexUrls['skins/fighter_crimson.png'], activeTexUrls['armor/crystal_armor.png'], activeTexUrls['items/crystal_sword.png'], 0xf87171),
+];
+scene.add(rigs[0].root);
+scene.add(rigs[1].root);
+
+// Crit & Hit Particle Pool
+let particlesEnabled = true;
+const particles = [];
+let critSpriteMat = new THREE.SpriteMaterial({
+  map: loadPixelTexture(activeTexUrls['particles/crit_star.png']),
+  transparent: true,
+});
+
+function spawnParticles(x, y, z, isCrit, isSprintKb) {
+  if (!particlesEnabled) return;
+  const count = isCrit ? 14 : (isSprintKb ? 10 : 6);
+  for (let i = 0; i < count; i++) {
+    const mat = isCrit
+      ? critSpriteMat.clone()
+      : new THREE.SpriteMaterial({ color: isSprintKb ? 0x38bdf8 : 0xf87171, transparent: true });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.9 + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.5);
+    const scale = isCrit ? 0.24 : 0.14;
+    sp.scale.set(scale, scale, 1);
+    scene.add(sp);
+    particles.push({
+      sp,
+      vx: (Math.random() - 0.5) * 4.2,
+      vy: 1.5 + Math.random() * 3.0,
+      vz: (Math.random() - 0.5) * 4.2,
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.7,
+    });
+  }
+}
+
+// ============================================================================
+// HUD & Overlay Controls
+// ============================================================================
+const elP0Name   = document.getElementById('p0-name');
+const elP1Name   = document.getElementById('p1-name');
+const elP0Hearts = document.getElementById('p0-hearts');
+const elP1Hearts = document.getElementById('p1-hearts');
+const elP0Hp     = document.getElementById('p0-hp-txt');
+const elP1Hp     = document.getElementById('p1-hp-txt');
+const elP0Cd     = document.getElementById('p0-cd');
+const elP1Cd     = document.getElementById('p1-cd');
+const elP0State  = document.getElementById('p0-state');
+const elP1State  = document.getElementById('p1-state');
+const elScore0   = document.getElementById('score-0');
+const elScore1   = document.getElementById('score-1');
+const elTickMeta = document.getElementById('tick-meta');
+const elTrainInf = document.getElementById('train-info');
+const elCross    = document.getElementById('crosshair');
+
+function renderHearts(container, hp) {
+  if (container.childElementCount !== 10) {
+    container.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const img = document.createElement('img');
+      container.appendChild(img);
+    }
+  }
+  const emptyBg = activeTexUrls['hud/heart_empty.png'];
+  const clamped = Math.max(0, Math.min(20, hp));
+  for (let i = 0; i < 10; i++) {
+    const img = container.children[i];
+    const threshFull = (i + 1) * 2;
+    const threshHalf = i * 2 + 1;
+    const targetSrc = clamped >= threshFull
+      ? activeTexUrls['hud/heart_full.png']
+      : (clamped >= threshHalf ? activeTexUrls['hud/heart_half.png'] : emptyBg);
+    if (img.dataset.bg !== emptyBg) {
+      img.style.backgroundImage = `url("${emptyBg}")`;
+      img.style.backgroundSize = 'contain';
+      img.style.backgroundRepeat = 'no-repeat';
+      img.dataset.bg = emptyBg;
+    }
+    if (img.dataset.src !== targetSrc) {
+      img.src = targetSrc;
+      img.dataset.src = targetSrc;
+    }
+  }
+}
+
+async function postControl(payload) {
+  try {
+    const res = await fetch('/api/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+// Audio Controls (persisted across reloads via localStorage)
+const btnMute = document.getElementById('btn-mute');
+const chkMute = document.getElementById('chk-mute');
+const rngVol  = document.getElementById('rng-volume');
+const lblVol  = document.getElementById('lbl-volume');
+
+function updateMuteUI(muted, save = true) {
+  sound.setMuted(muted);
+  chkMute.checked = muted;
+  btnMute.textContent = muted ? '🔇 Muted' : '🔊 Sound On';
+  btnMute.classList.toggle('muted', muted);
+  if (save) {
+    try { localStorage.setItem('mcviser_muted', muted ? '1' : '0'); } catch (_) {}
+  }
+}
+
+function updateVolumeUI(volPct, save = true) {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(volPct))));
+  rngVol.value = String(clamped);
+  lblVol.textContent = `${clamped}%`;
+  sound.setVolume(clamped / 100);
+  if (save) {
+    try { localStorage.setItem('mcviser_volume', String(clamped)); } catch (_) {}
+  }
+}
+
+// Restore persisted Mute & Volume immediately on startup
+try {
+  const savedMuted = localStorage.getItem('mcviser_muted');
+  if (savedMuted !== null) updateMuteUI(savedMuted === '1', false);
+  const savedVol = localStorage.getItem('mcviser_volume');
+  if (savedVol !== null) updateVolumeUI(Number(savedVol), false);
+} catch (_) {}
+
+btnMute.addEventListener('click', () => updateMuteUI(!sound.muted));
+chkMute.addEventListener('change', () => updateMuteUI(chkMute.checked));
+rngVol.addEventListener('input', () => updateVolumeUI(rngVol.value));
+
+// Unlock WebAudio on first pointer interaction
+window.addEventListener('pointerdown', () => sound.ensureContext(), { once: true });
+
+// Toggle Settings Panel
+const settingsPanel = document.getElementById('settings-panel');
+document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+  settingsPanel.classList.toggle('hidden');
+});
+
+// Keyboard shortcuts (M = Mute, O = Overlay, Space = Pause)
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'm' || e.key === 'M') updateMuteUI(!sound.muted);
+  if (e.key === 'o' || e.key === 'O') settingsPanel.classList.toggle('hidden');
+  if (e.code === 'Space') {
+    e.preventDefault();
+    document.getElementById('btn-pause').click();
+  }
+});
+
+// Resource Pack ZIP Hot-Swap & Individual Skin Uploads
+const packDrop = document.getElementById('pack-dropzone');
+const filePack = document.getElementById('file-pack');
+const packStatus = document.getElementById('pack-status');
+
+function refreshCharacterMaterials() {
+  rigs[0].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_cobalt.png']);
+  rigs[1].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_crimson.png']);
+  const armorTex = loadArmorTexture(activeTexUrls['armor/crystal_armor.png'], activeTexUrls['armor/crystal_leggings.png']);
+  for (const r of rigs) {
+    r.armorMat.map = armorTex;
+    r.swordMat.map = loadPixelTexture(activeTexUrls['items/crystal_sword.png']);
+    r.skinMat.needsUpdate = true;
+    r.armorMat.needsUpdate = true;
+    r.swordMat.needsUpdate = true;
+  }
+  critSpriteMat.map = loadPixelTexture(activeTexUrls['particles/crit_star.png']);
+  critSpriteMat.needsUpdate = true;
+  refreshArenaTextures();
+}
+
+async function handlePackFile(file) {
+  if (!file) return;
+  packStatus.textContent = `Unpacking ${file.name}...`;
+  try {
+    const result = await loadResourcePackZip(file);
+    Object.assign(activeTexUrls, DEFAULT_TEXTURES, result.textureUrls);
+    refreshCharacterMaterials();
+    if (result.sndCount > 0) {
+      await sound.loadCustomSounds(result.soundBuffers);
+    } else {
+      sound.clearCustomSounds();
+    }
+    try { localStorage.setItem('mcviser_use_local_mc', '0'); } catch (_) {}
+    packStatus.textContent = `✓ ${result.name} (${result.texCount} textures, ${result.sndCount} sounds)`;
+  } catch (err) {
+    packStatus.textContent = `Failed to load pack: ${err.message}`;
+  }
+}
+
+async function loadLocalMinecraftAssets(saveChoice = true) {
+  const btn = document.getElementById('btn-local-mc');
+  if (btn) btn.disabled = true;
+  packStatus.textContent = 'Scanning local Minecraft installation (read-only)...';
+  try {
+    const res = await fetch('/api/local-mc/scan', { method: 'POST' });
+    const data = await res.json();
+    if (!data.found) {
+      packStatus.textContent = data.error || 'No local Minecraft installation found.';
+      return;
+    }
+    Object.assign(activeTexUrls, DEFAULT_TEXTURES, data.textures || {});
+    refreshCharacterMaterials();
+    if (data.sounds && Object.keys(data.sounds).length > 0) {
+      await sound.loadCustomSoundUrls(data.sounds);
+    }
+    if (saveChoice) {
+      try { localStorage.setItem('mcviser_use_local_mc', '1'); } catch (_) {}
+    }
+    packStatus.textContent = `✓ Local Minecraft ${data.version} (${data.texCount} textures, ${data.sndCount} sounds • read-only)`;
+  } catch (err) {
+    packStatus.textContent = `Scan failed: ${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+document.getElementById('btn-local-mc').addEventListener('click', () => loadLocalMinecraftAssets(true));
+try {
+  if (localStorage.getItem('mcviser_use_local_mc') === '1') {
+    loadLocalMinecraftAssets(false);
+  }
+} catch (_) {}
+
+packDrop.addEventListener('click', () => filePack.click());
+filePack.addEventListener('change', () => handlePackFile(filePack.files[0]));
+packDrop.addEventListener('dragover', (e) => { e.preventDefault(); packDrop.classList.add('dragover'); });
+packDrop.addEventListener('dragleave', () => packDrop.classList.remove('dragover'));
+packDrop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  packDrop.classList.remove('dragover');
+  if (e.dataTransfer.files.length > 0) handlePackFile(e.dataTransfer.files[0]);
+});
+
+const fileSkinP0 = document.getElementById('file-skin-p0');
+const fileSkinP1 = document.getElementById('file-skin-p1');
+document.getElementById('btn-skin-p0').addEventListener('click', () => fileSkinP0.click());
+document.getElementById('btn-skin-p1').addEventListener('click', () => fileSkinP1.click());
+fileSkinP0.addEventListener('change', () => {
+  const f = fileSkinP0.files[0];
+  if (!f) return;
+  activeTexUrls['skins/fighter_cobalt.png'] = URL.createObjectURL(f);
+  refreshCharacterMaterials();
+  packStatus.textContent = `✓ P1 Skin: ${f.name}`;
+});
+fileSkinP1.addEventListener('change', () => {
+  const f = fileSkinP1.files[0];
+  if (!f) return;
+  activeTexUrls['skins/fighter_crimson.png'] = URL.createObjectURL(f);
+  refreshCharacterMaterials();
+  packStatus.textContent = `✓ P2 Skin: ${f.name}`;
+});
+
+document.getElementById('btn-pack-reset').addEventListener('click', () => {
+  Object.assign(activeTexUrls, DEFAULT_TEXTURES);
+  sound.clearCustomSounds();
+  refreshCharacterMaterials();
+  try { localStorage.setItem('mcviser_use_local_mc', '0'); } catch (_) {}
+  packStatus.textContent = 'Built-in Original Voxel Pack (CC0/MIT)';
+});
+
+// Matchup, Speed, Playback, Camera, Theme, Overlays
+const selP0 = document.getElementById('sel-p0');
+const selP1 = document.getElementById('sel-p1');
+let isPaused = false;
+let currentSpeed = 1.0;
+let camMode = 'autotrack';
+
+function populateAgentSelect(sel, ckpts, currentVal) {
+  const opts = [
+    { value: 'latest', label: '🤖 Latest Checkpoint (Auto)' },
+    { value: 'scripted', label: '⚔ Scripted W-Tapper' },
+    ...ckpts.map((c) => ({ value: c.path, label: `📦 ${c.name}` })),
+  ];
+  const prevSig = Array.from(sel.options).map((o) => o.value).join('|');
+  const nextSig = opts.map((o) => o.value).join('|');
+  if (prevSig !== nextSig) {
+    sel.innerHTML = '';
+    for (const o of opts) {
+      const opt = document.createElement('option');
+      opt.value = o.value;
+      opt.textContent = o.label;
+      sel.appendChild(opt);
+    }
+  }
+  if (currentVal && Array.from(sel.options).some((o) => o.value === currentVal)) {
+    sel.value = currentVal;
+  }
+}
+
+async function pollStatus() {
+  try {
+    const st = await (await fetch('/api/status')).json();
+    populateAgentSelect(selP0, st.checkpoints || [], st.p0_mode);
+    populateAgentSelect(selP1, st.checkpoints || [], st.p1_mode);
+  } catch (_) {}
+}
+pollStatus();
+setInterval(pollStatus, 4000);
+
+selP0.addEventListener('change', () => postControl({ p0_mode: selP0.value }));
+selP1.addEventListener('change', () => postControl({ p1_mode: selP1.value }));
+
+document.querySelectorAll('#speed-btns .btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#speed-btns .btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentSpeed = Number(btn.dataset.speed);
+    postControl({ speed: currentSpeed });
+  });
+});
+
+document.getElementById('btn-pause').addEventListener('click', () => {
+  isPaused = !isPaused;
+  document.getElementById('btn-pause').textContent = isPaused ? '▶ Resume' : '⏸ Pause';
+  postControl({ paused: isPaused });
+});
+document.getElementById('btn-step').addEventListener('click', () => {
+  isPaused = true;
+  document.getElementById('btn-pause').textContent = '▶ Resume';
+  postControl({ paused: true, step_once: true });
+});
+document.getElementById('btn-reset').addEventListener('click', () => postControl({ reset: true }));
+document.getElementById('btn-reset-score').addEventListener('click', () => postControl({ reset_score: true }));
+document.getElementById('chk-det').addEventListener('change', (e) => postControl({ deterministic: e.target.checked }));
+
+document.getElementById('sel-cam').addEventListener('change', (e) => {
+  camMode = e.target.value;
+  controls.enabled = (camMode === 'orbit');
+  elCross.style.display = (camMode === 'fp0' || camMode === 'fp1') ? 'block' : 'none';
+});
+document.getElementById('sel-theme').addEventListener('change', (e) => {
+  currentTheme = e.target.value;
+  refreshArenaTextures();
+});
+document.getElementById('sel-time').addEventListener('change', (e) => applyLighting(e.target.value));
+
+document.getElementById('chk-armor').addEventListener('change', (e) => {
+  for (const r of rigs) r.armorMeshes.forEach((m) => (m.visible = e.target.checked));
+});
+document.getElementById('chk-hitboxes').addEventListener('change', (e) => {
+  for (const r of rigs) r.hitbox.visible = e.target.checked;
+});
+document.getElementById('chk-reach').addEventListener('change', (e) => {
+  for (const r of rigs) r.reachRay.visible = e.target.checked;
+});
+document.getElementById('chk-vel').addEventListener('change', (e) => {
+  for (const r of rigs) r.velArrow.visible = e.target.checked;
+});
+document.getElementById('chk-particles').addEventListener('change', (e) => {
+  particlesEnabled = e.target.checked;
+});
+
+// ============================================================================
+// Live SSE State Stream + Smooth 60 FPS Interpolation Loop
+// ============================================================================
+let prevFrame = null;
+let currFrame = null;
+let lastFrameTime = performance.now();
+
+const es = new EventSource('/api/stream');
+es.onmessage = (evt) => {
+  const frame = JSON.parse(evt.data);
+  prevFrame = currFrame || frame;
+  currFrame = frame;
+  lastFrameTime = performance.now();
+
+  // Trigger combat SFX, swing animation, and particles on events
+  for (let i = 0; i < 2; i++) {
+    const p = frame.p[i];
+    const opp = frame.p[1 - i];
+    const f = p.flags;
+    if (f & FLAG_SWUNG) {
+      rigs[i].swingTimer = 1.0;
+      if (!(f & FLAG_LANDED_HIT)) {
+        sound.play((f & FLAG_BLOCKED_IFRAMES) ? 'nodamage' : 'weak');
+      }
+    }
+    if (f & FLAG_LANDED_HIT) {
+      const isCrit = (f & FLAG_WAS_CRIT) !== 0;
+      const isSkb  = (f & FLAG_WAS_SPRINT_KB) !== 0;
+      if (isCrit) sound.play('crit');
+      else if (isSkb) sound.play('knockback');
+      else sound.play('strong');
+      sound.play('hurt');
+      spawnParticles(opp.x, opp.y, opp.z, isCrit, isSkb);
+    }
+    if (f & FLAG_KILLED_OPPONENT) {
+      sound.play('kill');
+    }
+  }
+
+  // Update HUD
+  elP0Name.textContent = frame.labels[0];
+  elP1Name.textContent = frame.labels[1];
+  elScore0.textContent = String(frame.wins[0]);
+  elScore1.textContent = String(frame.wins[1]);
+  elTickMeta.textContent = `Tick ${frame.tick} • ${currentSpeed}×`;
+
+  const p0 = frame.p[0], p1 = frame.p[1];
+  renderHearts(elP0Hearts, p0.hp);
+  renderHearts(elP1Hearts, p1.hp);
+  elP0Hp.textContent = `${p0.hp.toFixed(1)} HP`;
+  elP1Hp.textContent = `${p1.hp.toFixed(1)} HP`;
+  elP0Cd.style.width = `${Math.round(p0.cd * 100)}%`;
+  elP1Cd.style.width = `${Math.round(p1.cd * 100)}%`;
+  elP0State.textContent = p0.sprint ? 'SPRINT' : (p0.crouch ? 'SNEAK' : (p0.ground ? 'WALK' : 'AIR'));
+  elP1State.textContent = p1.sprint ? 'SPRINT' : (p1.crouch ? 'SNEAK' : (p1.ground ? 'WALK' : 'AIR'));
+
+  if (frame.train && frame.train.iter) {
+    const tr = frame.train;
+    elTrainInf.innerHTML =
+      `Live Training: <strong>it ${tr.iter}</strong> • ` +
+      `<strong>${(tr.agent_steps / 1e6).toFixed(1)}M</strong> steps • ` +
+      `<strong>${(tr.agent_sps / 1e3).toFixed(0)}k</strong> ag/s • ` +
+      `Acc <strong>${(tr.hit_acc * 100).toFixed(1)}%</strong> • ` +
+      `Crit <strong>${(tr.crit_rate * 100).toFixed(1)}%</strong> • ` +
+      `DPS <strong>${tr.dps.toFixed(2)}</strong>`;
+  }
+};
+
+function lerpAngleDeg(a, b, t) {
+  let diff = ((b - a + 540) % 360) - 180;
+  return a + diff * t;
+}
+
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  if (currFrame && prevFrame) {
+    const tickMs = (1000 / 20) / Math.max(0.1, currentSpeed);
+    const alpha = Math.min(1.0, (performance.now() - lastFrameTime) / tickMs);
+
+    for (let i = 0; i < 2; i++) {
+      const a = prevFrame.p[i];
+      const b = currFrame.p[i];
+      const rig = rigs[i];
+
+      // Don't interpolate across episode reset teleports
+      const jumpSq = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
+      const t = jumpSq > 9.0 ? 1.0 : alpha;
+
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const z = a.z + (b.z - a.z) * t;
+      const yaw = lerpAngleDeg(a.yaw, b.yaw, t);
+      const pitch = a.pitch + (b.pitch - a.pitch) * t;
+
+      rig.root.position.set(x, y, z);
+      rig.bodyRoot.rotation.y = -yaw * Math.PI / 180;
+      rig.head.pivot.rotation.x = pitch * Math.PI / 180;
+
+      // Crouch animation
+      rig.bodyRoot.position.y = b.crouch ? -0.18 : 0.0;
+      rig.torso.pivot.rotation.x = b.crouch ? 0.25 : 0.0;
+
+      // Limb walk/sprint swing
+      const hspeed = Math.hypot(b.vx, b.vz);
+      if (hspeed > 0.015) {
+        rig.walkPhase += dt * (b.sprint ? 16.0 : 11.0) * Math.min(1.8, hspeed / 0.15);
+        rig.stepTimer += dt * (b.sprint ? 3.8 : 2.6);
+        if (b.ground && rig.stepTimer >= 1.0) {
+          rig.stepTimer = 0;
+          sound.play('step');
+        }
+      } else {
+        rig.walkPhase *= 0.85;
+      }
+      const swingAmp = Math.min(0.85, hspeed * 3.8);
+      rig.rLeg.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp;
+      rig.lLeg.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp;
+      rig.lArm.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp * 0.7;
+
+      // Right arm sword swing animation
+      if (rig.swingTimer > 0) {
+        rig.swingTimer = Math.max(0, rig.swingTimer - dt * 5.2);
+        const s = Math.sin(rig.swingTimer * Math.PI);
+        rig.rArm.pivot.rotation.x = -0.35 - s * 1.45;
+        rig.rArm.pivot.rotation.y = s * 0.45;
+      } else {
+        rig.rArm.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp * 0.65 - 0.15;
+        rig.rArm.pivot.rotation.y = 0;
+      }
+
+      // Red hurt flash
+      const hurtTint = b.hurt > 0 ? 0xff7070 : 0xffffff;
+      rig.skinMat.color.setHex(hurtTint);
+      rig.armorMat.color.setHex(hurtTint);
+
+      // Update Reach Ray orientation (exact Minecraft calculateViewVector)
+      const rx = pitch * Math.PI / 180;
+      const ry = -yaw * Math.PI / 180;
+      const dir = new THREE.Vector3(Math.sin(ry) * Math.cos(rx), -Math.sin(rx), Math.cos(ry) * Math.cos(rx));
+      const eyeH = b.crouch ? 1.27 : 1.62;
+      rig.reachRay.position.y = eyeH;
+      const posAttr = rig.reachRay.geometry.attributes.position;
+      posAttr.setXYZ(1, dir.x * 3.0, dir.y * 3.0, dir.z * 3.0);
+      posAttr.needsUpdate = true;
+
+      // Update Velocity Vector arrow
+      const vLen = Math.hypot(b.vx, b.vy, b.vz);
+      if (rig.velArrow.visible && vLen > 0.01) {
+        rig.velArrow.setDirection(new THREE.Vector3(b.vx, b.vy, b.vz).normalize());
+        rig.velArrow.setLength(Math.min(3.5, vLen * 5.0));
+      }
+    }
+
+    // Camera modes
+    const p0r = rigs[0].root.position;
+    const p1r = rigs[1].root.position;
+    if (camMode === 'autotrack') {
+      const mid = new THREE.Vector3().addVectors(p0r, p1r).multiplyScalar(0.5);
+      mid.y += 1.2;
+      const sep = Math.max(4.0, p0r.distanceTo(p1r));
+      const desired = new THREE.Vector3(mid.x + sep * 0.85, mid.y + 3.8 + sep * 0.28, mid.z + sep * 0.95);
+      camera.position.lerp(desired, 0.06);
+      camera.lookAt(mid);
+    } else if (camMode === 'top') {
+      const mid = new THREE.Vector3().addVectors(p0r, p1r).multiplyScalar(0.5);
+      camera.position.lerp(new THREE.Vector3(mid.x, 14.5, mid.z + 0.01), 0.1);
+      camera.lookAt(mid);
+    } else if (camMode === 'fp0' || camMode === 'fp1') {
+      const idx = camMode === 'fp0' ? 0 : 1;
+      const fp = currFrame.p[idx];
+      const rpos = rigs[idx].root.position;
+      const eyeY = rpos.y + (fp.crouch ? 1.27 : 1.62);
+      const rx = fp.pitch * Math.PI / 180;
+      const ry = -fp.yaw * Math.PI / 180;
+      const look = new THREE.Vector3(Math.sin(ry) * Math.cos(rx), -Math.sin(rx), Math.cos(ry) * Math.cos(rx));
+      camera.position.set(rpos.x + look.x * 0.28, eyeY, rpos.z + look.z * 0.28);
+      camera.lookAt(camera.position.clone().add(look));
+    }
+  }
+
+  // Update Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) {
+      scene.remove(pt.sp);
+      pt.sp.material.dispose();
+      particles.splice(i, 1);
+    } else {
+      pt.vy -= 9.5 * dt;
+      pt.sp.position.x += pt.vx * dt;
+      pt.sp.position.y = Math.max(0.05, pt.sp.position.y + pt.vy * dt);
+      pt.sp.position.z += pt.vz * dt;
+      pt.sp.material.opacity = pt.life / pt.maxLife;
+    }
+  }
+
+  if (camMode === 'orbit') controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
