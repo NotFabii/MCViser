@@ -293,6 +293,7 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     skinMat,
     armorMat,
     swordMat,
+    swordMesh,
     shieldMat,
     shieldMesh,
     itemTexCache,
@@ -1045,6 +1046,14 @@ function animate() {
         rig.activeItemKey = itemKey;
         rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
         rig.swordMat.needsUpdate = true;
+        if (itemKey === 'axe') {
+          // Flip axe across handle diagonal (x,y)->(y,x) so top-left blade edge faces forward (+Z)
+          rig.swordMesh.scale.set(1, -1, 1);
+          rig.swordMesh.rotation.set(0, -Math.PI * 0.5, Math.PI * 0.5 - 0.26);
+        } else {
+          rig.swordMesh.scale.set(1, 1, 1);
+          rig.swordMesh.rotation.set(0, -Math.PI * 0.5, -0.26);
+        }
       }
       rig.swordMat.color.setHex(itemTint);
 
