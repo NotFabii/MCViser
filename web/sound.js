@@ -17,6 +17,21 @@ export class SoundEngine {
     this.pinkBuf = null;
     this.brownBuf = null;
     this.lastPlayed = {};    // category -> ms timestamp (anti-spam / 4x speed guard)
+    this.captureDest = null;
+    this.speakersConnected = true;
+  }
+
+  getCaptureStream(muteSpeakers = false) {
+    this.ensureContext();
+    if (!this.captureDest) {
+      this.captureDest = this.ctx.createMediaStreamDestination();
+      this.master.connect(this.captureDest);
+    }
+    if (muteSpeakers && this.speakersConnected) {
+      try { this.master.disconnect(this.ctx.destination); } catch (_) {}
+      this.speakersConnected = false;
+    }
+    return this.captureDest.stream;
   }
 
   ensureContext() {
@@ -380,6 +395,49 @@ export class SoundEngine {
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
         osc.connect(g); g.connect(this.inputBus);
         osc.start(t); osc.stop(t + 0.075);
+      });
+
+    } else if (type === 'mace_smash') {
+      // Heavy metallic-stone Mace smash shockwave impact
+      this._playThump(now, { fStart: 185 * jit, fEnd: 28, attack: 0.002, dur: 0.24, gain: 0.72 });
+      this._playFilteredNoise(this.brownBuf, now, {
+        filterType: 'lowpass', freqStart: 950 * jit, freqEnd: 110, q: 0.65, attack: 0.003, dur: 0.22, gain: 0.58,
+      });
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'bandpass', freqStart: 1650 * jit, freqEnd: 340, q: 0.85, attack: 0.002, dur: 0.14, gain: 0.36,
+      });
+      [520, 810, 1280].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f * jit, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.09 / (idx + 1), now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(g); g.connect(this.inputBus);
+        osc.start(now); osc.stop(now + 0.21);
+      });
+
+    } else if (type === 'wind_charge') {
+      // Crisp pneumatic wind burst whoosh
+      this._playThump(now, { fStart: 140 * jit, fEnd: 52, attack: 0.004, dur: 0.11, gain: 0.32 });
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'bandpass', freqStart: 1100 * jit, freqEnd: 320, q: 0.75, attack: 0.006, dur: 0.16, gain: 0.36,
+      });
+
+    } else if (type === 'totem') {
+      // Resonant golden revival chime + warm shimmer
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const t = now + idx * 0.045;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        osc.connect(g); g.connect(this.inputBus);
+        osc.start(t); osc.stop(t + 0.45);
       });
 
     } else if (type === 'kill') {

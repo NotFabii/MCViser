@@ -241,7 +241,46 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   swordMesh.rotation.set(0, -Math.PI * 0.5, -0.26);
   rArm.pivot.add(swordMesh);
 
-  // 3D Offhand Shield on Left Arm (visible in Axe kit; raises across chest when blocking!)
+  // 3D Mace Mesh (Heavy Core + Breeze Rod handle, shown in ElyMace kit on slots 2 & 3)
+  const maceGroup = new THREE.Group();
+  const maceRod = new THREE.Mesh(
+    new THREE.BoxGeometry(0.07, 0.62, 0.07),
+    new THREE.MeshLambertMaterial({ color: 0x93c5fd })
+  );
+  maceRod.position.set(0, 0.16, 0);
+  const maceHeadMat = new THREE.MeshLambertMaterial({ color: 0x334155, emissive: 0x1d4ed8, emissiveIntensity: 0.35 });
+  const maceHead = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), maceHeadMat);
+  maceHead.position.set(0, 0.52, 0);
+  maceHead.castShadow = true;
+  maceGroup.add(maceRod, maceHead);
+  maceGroup.position.set(0.0, -0.36, 0.18);
+  maceGroup.rotation.set(0.95, 0, 0);
+  maceGroup.visible = false;
+  rArm.pivot.add(maceGroup);
+
+  // 3D Elytra Wings on Back of Torso (fold neatly when walking, spread wide when gliding!)
+  const elytraMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide });
+  const elytraL = new THREE.Group();
+  elytraL.position.set(0.08, 0.32, -0.16);
+  const wingGeoL = new THREE.BoxGeometry(0.46, 0.96, 0.04);
+  const wingMeshL = new THREE.Mesh(wingGeoL, elytraMat);
+  wingMeshL.position.set(0.18, -0.45, -0.02);
+  wingMeshL.castShadow = true;
+  elytraL.add(wingMeshL);
+
+  const elytraR = new THREE.Group();
+  elytraR.position.set(-0.08, 0.32, -0.16);
+  const wingMeshR = new THREE.Mesh(wingGeoL, elytraMat);
+  wingMeshR.position.set(-0.18, -0.45, -0.02);
+  wingMeshR.castShadow = true;
+  elytraR.add(wingMeshR);
+
+  const elytraGroup = new THREE.Group();
+  elytraGroup.add(elytraL, elytraR);
+  elytraGroup.visible = false;
+  torso.pivot.add(elytraGroup);
+
+  // 3D Offhand Shield on Left Arm (visible in Axe & Mace kits; raises across chest when blocking!)
   const shieldMat = new THREE.MeshLambertMaterial({
     map: loadPixelTexture(activeTexUrls['items/shield_front.png']),
     transparent: true,
@@ -253,6 +292,22 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   shieldMesh.castShadow = true;
   shieldMesh.visible = false;
   lArm.pivot.add(shieldMesh);
+
+  // 3D Totem of Undying in Left Hand (ElyMace offhand when holding Totem!)
+  const totemGroup = new THREE.Group();
+  const totemBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.34, 0.08),
+    new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25 })
+  );
+  const totemEyes = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.06, 0.09),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  totemEyes.position.set(0, 0.08, 0);
+  totemGroup.add(totemBody, totemEyes);
+  totemGroup.position.set(0.06, -0.36, 0.22);
+  totemGroup.visible = false;
+  lArm.pivot.add(totemGroup);
 
   // Subtle colored team ring under feet for instant P1 vs P2 readability
   const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
@@ -294,8 +349,14 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     armorMat,
     swordMat,
     swordMesh,
+    maceGroup,
+    maceHeadMat,
+    elytraGroup,
+    elytraL,
+    elytraR,
     shieldMat,
     shieldMesh,
+    totemGroup,
     itemTexCache,
     activeItemKey: 'sword',
     armorMeshes,
@@ -381,7 +442,9 @@ function refreshArenaTextures() {
   Object.values(arenaMats).forEach((m) => (m.needsUpdate = true));
 }
 
+let currentArenaHalf = 12;
 function buildArena(halfX = 12, halfZ = 12) {
+  currentArenaHalf = halfX;
   arenaGroup.clear();
   const W = halfX * 2;
   const D = halfZ * 2;
@@ -736,7 +799,7 @@ const projMeshes = [];
 const arrowGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6);
 arrowGeo.rotateX(Math.PI * 0.5);
 const potGeo = new THREE.SphereGeometry(0.16, 10, 10);
-for (let k = 0; k < 4; k++) {
+for (let k = 0; k < 6; k++) {
   const arrowM = new THREE.Mesh(arrowGeo, new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 6), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
   tip.rotation.x = Math.PI * 0.5;
@@ -862,6 +925,9 @@ es.onmessage = (evt) => {
   const kit = frame.kit || 'sword';
   currentKit = kit;
   if (selKit.value !== kit) selKit.value = kit;
+  if (frame.arena && Math.abs(frame.arena[0] - currentArenaHalf) > 0.5) {
+    buildArena(frame.arena[0], frame.arena[1]);
+  }
 
   // Trigger combat SFX, swing animation, and particles on events
   for (let i = 0; i < 2; i++) {
@@ -873,7 +939,7 @@ es.onmessage = (evt) => {
       if (kit === 'axe' && (p.slot === 2 || p.slot === 3)) {
         sound.play('bow');
       } else if (!(f & FLAG_LANDED_HIT)) {
-        if ((f & FLAG_SPECIAL_EVENT) && kit === 'axe' && p.slot === 1) {
+        if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || kit === 'mace') && p.slot === 1) {
           sound.play('shield_break');
         } else if (!(f & FLAG_BLOCKED_IFRAMES)) {
           sound.play('weak');
@@ -882,19 +948,39 @@ es.onmessage = (evt) => {
         }
       }
     }
-    if ((f & FLAG_SPECIAL_EVENT) && kit === 'axe' && !(f & FLAG_SWUNG)) {
+    if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || kit === 'mace') && !(f & FLAG_SWUNG) && p.blocking) {
       sound.play('shield_block');
     }
     if ((f & FLAG_SPECIAL_EVENT) && kit === 'diapot') {
       sound.play('potion');
       spawnParticles(p.x, p.y, p.z, false, true);
     }
+    if (kit === 'mace') {
+      const prevP = prevFrame ? prevFrame.p[i] : null;
+      const poppedTotem = prevP && (p.totems < prevP.totems) && (frame.tick > 1);
+      if (poppedTotem) {
+        sound.play('totem');
+        spawnParticles(p.x, p.y + 0.6, p.z, true, true);
+      } else if ((f & FLAG_SPECIAL_EVENT) && !(f & FLAG_LANDED_HIT) && !p.blocking && !(f & FLAG_SWUNG)) {
+        // Wind Charge blast impulse on player
+        sound.play('wind_charge');
+        spawnParticles(p.x, p.y, p.z, false, true);
+      }
+    }
     if (f & FLAG_LANDED_HIT) {
       const isCrit = (f & FLAG_WAS_CRIT) !== 0;
       const isSkb  = (f & FLAG_WAS_SPRINT_KB) !== 0;
-      if (isCrit) sound.play('crit');
-      else if (isSkb) sound.play('knockback');
-      else sound.play('strong');
+      const isMaceSmash = (kit === 'mace') && isCrit && ((f & FLAG_SPECIAL_EVENT) !== 0);
+      if (isMaceSmash) {
+        sound.play('mace_smash');
+        spawnParticles(opp.x, opp.y + 0.5, opp.z, true, true);
+      } else if (isCrit) {
+        sound.play('crit');
+      } else if (isSkb) {
+        sound.play('knockback');
+      } else {
+        sound.play('strong');
+      }
       sound.play('hurt');
       spawnParticles(opp.x, opp.y, opp.z, isCrit, isSkb);
     }
@@ -918,7 +1004,12 @@ es.onmessage = (evt) => {
         pm.arrow.visible = false;
         pm.pot.visible = true;
         pm.pot.position.set(pr.x, pr.y, pr.z);
-        const col = pr.kind === 2 ? 0xf43f5e : (pr.kind === 3 ? 0x38bdf8 : 0xf59e0b);
+        const col = pr.kind === 2 ? 0xf43f5e
+          : (pr.kind === 3 ? 0x38bdf8
+          : (pr.kind === 4 ? 0xf59e0b
+          : (pr.kind === 5 ? 0xe0f2fe : 0x0d9488)));
+        const sc = pr.kind === 5 ? 1.55 : (pr.kind === 6 ? 1.15 : 1.0);
+        pm.pot.scale.setScalar(sc);
         pm.pot.material.color.setHex(col);
       }
     } else {
@@ -937,12 +1028,13 @@ es.onmessage = (evt) => {
   const p0 = frame.p[0], p1 = frame.p[1];
   renderHearts(elP0Hearts, p0.hp);
   renderHearts(elP1Hearts, p1.hp);
-  elP0Hp.textContent = `${p0.hp.toFixed(1)} HP`;
-  elP1Hp.textContent = `${p1.hp.toFixed(1)} HP`;
+  elP0Hp.textContent = p0.absorption > 0 ? `${p0.hp.toFixed(1)} +${p0.absorption.toFixed(0)} HP` : `${p0.hp.toFixed(1)} HP`;
+  elP1Hp.textContent = p1.absorption > 0 ? `${p1.hp.toFixed(1)} +${p1.absorption.toFixed(0)} HP` : `${p1.hp.toFixed(1)} HP`;
   elP0Cd.style.width = `${Math.round(p0.cd * 100)}%`;
   elP1Cd.style.width = `${Math.round(p1.cd * 100)}%`;
-  elP0State.textContent = p0.blocking ? 'BLOCK' : (p0.sprint ? 'SPRINT' : (p0.crouch ? 'SNEAK' : (p0.ground ? 'WALK' : 'AIR')));
-  elP1State.textContent = p1.blocking ? 'BLOCK' : (p1.sprint ? 'SPRINT' : (p1.crouch ? 'SNEAK' : (p1.ground ? 'WALK' : 'AIR')));
+  const fmtSt = (p) => p.gliding ? 'GLIDE' : (p.blocking ? 'BLOCK' : (p.sprint ? 'SPRINT' : (p.crouch ? 'SNEAK' : (p.ground ? 'WALK' : 'AIR'))));
+  elP0State.textContent = fmtSt(p0);
+  elP1State.textContent = fmtSt(p1);
 
   const fmtKit = (p) => {
     if (kit === 'axe') {
@@ -956,6 +1048,13 @@ es.onmessage = (evt) => {
       const sp = p.speed_ticks > 0 ? `<span class="kit-pill buff-spd">⚡ ${Math.ceil(p.speed_ticks / 20)}s</span>` : '';
       const st = p.str_ticks > 0 ? `<span class="kit-pill buff-str">⚔ ${Math.ceil(p.str_ticks / 20)}s</span>` : '';
       return `<span class="kit-pill">🧪 ${p.heal_pots}</span>${sp}${st}`;
+    }
+    if (kit === 'mace') {
+      const el = p.elytra ? `<span class="kit-pill buff-spd">🪽 ${p.gliding ? 'FLY' : 'ELY'}</span>` : `<span class="kit-pill">🛡 CHEST</span>`;
+      const tot = `<span class="kit-pill buff-str">🗿 ${p.totems}</span>`;
+      const wc = `<span class="kit-pill">💨 ${p.wind_charges}</span>`;
+      const gp = `<span class="kit-pill">🍎 ${p.food_items}</span>`;
+      return `${el}${tot}${wc}${gp}`;
     }
     return '';
   };
@@ -1006,11 +1105,31 @@ function animate() {
 
       rig.root.position.set(x, y, z);
       rig.bodyRoot.rotation.y = -yaw * Math.PI / 180;
-      rig.head.pivot.rotation.x = pitch * Math.PI / 180;
+      rig.head.pivot.rotation.x = b.gliding ? -0.45 : (pitch * Math.PI / 180);
 
-      // Crouch animation
-      rig.bodyRoot.position.y = b.crouch ? -0.18 : 0.0;
-      rig.torso.pivot.rotation.x = b.crouch ? 0.25 : 0.0;
+      // Elytra glide Superman tilt vs Crouch animation
+      if (b.gliding) {
+        rig.bodyRoot.rotation.x = 1.25 + Math.max(-0.4, Math.min(0.4, pitch * Math.PI / 180 * 0.5));
+        rig.bodyRoot.position.y = 0.55;
+        rig.torso.pivot.rotation.x = 0;
+      } else {
+        rig.bodyRoot.rotation.x = 0;
+        rig.bodyRoot.position.y = b.crouch ? -0.18 : 0.0;
+        rig.torso.pivot.rotation.x = b.crouch ? 0.25 : 0.0;
+      }
+
+      // 3D Elytra wings visibility & spread animation
+      const showElytra = (currentKit === 'mace') && Boolean(b.elytra);
+      rig.elytraGroup.visible = showElytra;
+      if (showElytra) {
+        const wingSpread = b.gliding ? 0.78 : 0.16;
+        const wingTilt = b.gliding ? 0.25 : 0.12;
+        rig.elytraL.rotation.set(wingTilt, 0, wingSpread);
+        rig.elytraR.rotation.set(wingTilt, 0, -wingSpread);
+      }
+      // Hide torso chestplate mesh while wearing Elytra
+      const armorOn = document.getElementById('chk-armor').checked;
+      rig.torso.armorMesh.visible = armorOn && !showElytra;
 
       // Limb walk/sprint swing
       const hspeed = Math.hypot(b.vx, b.vz);
@@ -1029,9 +1148,10 @@ function animate() {
       rig.lLeg.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp;
       rig.lArm.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp * 0.7;
 
-      // Update dynamic mainhand item texture & tint based on active kit + slot
+      // Update dynamic mainhand item texture, 3D Mace & tint based on active kit + slot
       let itemKey = 'sword';
       let itemTint = 0xffffff;
+      let showMace = false;
       if (currentKit === 'axe') {
         if (b.slot === 1) itemKey = 'axe';
         else if (b.slot === 2) itemKey = 'crossbow';
@@ -1041,7 +1161,18 @@ function animate() {
         else if (b.slot === 2) { itemKey = 'potion'; itemTint = 0x38bdf8; }
         else if (b.slot === 3) { itemKey = 'potion'; itemTint = 0xf59e0b; }
         else if (b.slot === 4) { itemKey = 'carrot'; }
+      } else if (currentKit === 'mace') {
+        if (b.slot === 0) { itemKey = 'sword'; itemTint = 0x94a3b8; }
+        else if (b.slot === 1) { itemKey = 'axe'; itemTint = 0x94a3b8; }
+        else if (b.slot === 2) { showMace = true; rig.maceHeadMat.emissive.setHex(0x38bdf8); } // Density V + Wind Burst
+        else if (b.slot === 3) { showMace = true; rig.maceHeadMat.emissive.setHex(0xf59e0b); } // Breach IV
+        else if (b.slot === 4) { itemKey = 'potion'; itemTint = 0xe0f2fe; } // Wind Charge
+        else if (b.slot === 5) { itemKey = 'potion'; itemTint = 0x0d9488; } // Ender Pearl
+        else if (b.slot === 6) { itemKey = 'carrot'; itemTint = 0xfacc15; } // Golden Apple
+        else if (b.slot === 7) { itemKey = 'sword'; itemTint = 0x475569; }  // Chestplate/Elytra swap
       }
+      rig.maceGroup.visible = showMace;
+      rig.swordMesh.visible = !showMace;
       if (rig.activeItemKey !== itemKey) {
         rig.activeItemKey = itemKey;
         rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
@@ -1057,8 +1188,11 @@ function animate() {
       }
       rig.swordMat.color.setHex(itemTint);
 
-      // Update 3D Offhand Shield (visible in Axe kit; raises across chest when blocking!)
-      if (currentKit === 'axe') {
+      // Update 3D Offhand Shield / Totem of Undying
+      const showShield = (currentKit === 'axe') || (currentKit === 'mace' && b.offhand === 0);
+      const showTotem  = (currentKit === 'mace' && b.offhand === 1 && b.totems > 0);
+      rig.totemGroup.visible = showTotem;
+      if (showShield) {
         rig.shieldMesh.visible = true;
         if (b.blocking) {
           rig.lArm.pivot.rotation.x = -0.85;
@@ -1092,10 +1226,11 @@ function animate() {
         rig.rArm.pivot.rotation.y = 0;
       }
 
-      // Red hurt flash
+      // Red hurt flash (and dark Netherite armor tint in ElyMace kit!)
       const hurtTint = b.hurt > 0 ? 0xff7070 : 0xffffff;
+      const armorBase = currentKit === 'mace' ? 0x52525b : 0xffffff;
       rig.skinMat.color.setHex(hurtTint);
-      rig.armorMat.color.setHex(hurtTint);
+      rig.armorMat.color.setHex(b.hurt > 0 ? 0xff7070 : armorBase);
 
       // Update Reach Ray orientation (exact Minecraft calculateViewVector)
       const rx = pitch * Math.PI / 180;
@@ -1161,8 +1296,160 @@ function animate() {
 
   if (camMode === 'orbit') controls.update();
   renderer.render(scene, camera);
+  if (recCompCtx && recCompCanvas) {
+    recCompCtx.drawImage(renderer.domElement, 0, 0, recCompCanvas.width, recCompCanvas.height);
+    drawRecordingHud(recCompCtx, recCompCanvas.width, recCompCanvas.height);
+  }
 }
+
+// ============================================================================
+// Optional Isolated Video + WebAudio Recorder (?autorecord=60&kit=mace&...)
+// Captures ONLY the composited 3D canvas + SoundEngine WebAudio (zero mic/OS audio!)
+// ============================================================================
+let recCompCanvas = null;
+let recCompCtx = null;
+
+function drawRecordingHud(ctx, W, H) {
+  if (!currFrame) return;
+  const p0 = currFrame.p[0], p1 = currFrame.p[1];
+  const barW = Math.min(720, W - 40);
+  const bx = (W - barW) / 2;
+  const by = 14;
+  const bh = 74;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(13, 17, 23, 0.84)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, barW, bh, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Score center
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 28px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(String(currFrame.wins[0]), W / 2 - 26, by + 36);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(':', W / 2, by + 35);
+  ctx.fillStyle = '#f87171';
+  ctx.fillText(String(currFrame.wins[1]), W / 2 + 26, by + 36);
+
+  ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(`ELYMACE • Tick ${currFrame.tick}`, W / 2, by + 58);
+
+  const drawSide = (p, label, side) => {
+    const isL = side === 0;
+    const x0 = isL ? bx + 16 : bx + barW - 16;
+    ctx.textAlign = isL ? 'left' : 'right';
+    ctx.font = 'bold 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = isL ? '#38bdf8' : '#f87171';
+    const shortLabel = (label || (isL ? 'P1' : 'P2')).slice(0, 26);
+    ctx.fillText(shortLabel, x0, by + 23);
+
+    // HP bar
+    const hpBarW = 190;
+    const hpX = isL ? bx + 16 : bx + barW - 16 - hpBarW;
+    const hpY = by + 32;
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(hpX, hpY, hpBarW, 10);
+    const hpFrac = Math.max(0, Math.min(1, p.hp / 20.0));
+    ctx.fillStyle = hpFrac > 0.35 ? '#22c55e' : '#ef4444';
+    ctx.fillRect(hpX, hpY, hpBarW * hpFrac, 10);
+    if (p.absorption > 0) {
+      const absFrac = Math.min(1, p.absorption / 8.0);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(hpX, hpY - 3, hpBarW * absFrac, 3);
+    }
+
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    const absTxt = p.absorption > 0 ? `+${p.absorption.toFixed(0)} ` : '';
+    const kitTxt = currentKit === 'mace'
+      ? `  •  Totems:${p.totems}  WC:${p.wind_charges}  ${p.elytra ? (p.gliding ? 'GLIDE' : 'ELY') : 'CHEST'}`
+      : '';
+    ctx.fillText(`${p.hp.toFixed(1)} ${absTxt}HP${kitTxt}`, x0, by + 60);
+  };
+  drawSide(p0, currFrame.labels[0], 0);
+  drawSide(p1, currFrame.labels[1], 1);
+  ctx.restore();
+}
+
+async function maybeStartAutoRecord() {
+  const params = new URLSearchParams(window.location.search);
+  const sec = Number(params.get('autorecord') || '0');
+  if (!sec || sec <= 0) return;
+
+  // Hide sidebar panel & DOM HUD for clean recording
+  const panel = document.getElementById('settings-panel');
+  if (panel) panel.classList.add('collapsed');
+  const kit = params.get('kit') || 'mace';
+  const p0  = params.get('p0')  || 'latest';
+  const p1  = params.get('p1')  || 'scripted';
+  const cam = params.get('cam') || 'autotrack';
+  camMode = cam;
+
+  // Load real local Minecraft textures & sounds (read-only from RAM)
+  await loadLocalMinecraftAssets(false);
+  // Ensure audio is unmuted at comfortable showcase volume, routed ONLY to capture stream (silent on host speakers!)
+  sound.setMuted(false);
+  sound.setVolume(0.82);
+  const audioStream = sound.getCaptureStream(true);
+
+  // Configure matchup & reset cleanly
+  currentKit = kit;
+  await postControl({ kit, p0_mode: p0, p1_mode: p1, speed: 1.0, paused: false, reset: true, reset_score: true });
+
+  // Give textures & SSE 1.5s to settle before recording starts
+  await new Promise((r) => setTimeout(r, 1500));
+
+  recCompCanvas = document.createElement('canvas');
+  recCompCanvas.width = renderer.domElement.width || 1280;
+  recCompCanvas.height = renderer.domElement.height || 720;
+  recCompCtx = recCompCanvas.getContext('2d');
+
+  const vidStream = recCompCanvas.captureStream(30);
+  const combined = new MediaStream([
+    ...vidStream.getVideoTracks(),
+    ...audioStream.getAudioTracks(),
+  ]);
+
+  const mimeCandidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+  const chunks = [];
+  const recorder = new MediaRecorder(combined, { mimeType, videoBitsPerSecond: 6_500_000, audioBitsPerSecond: 192_000 });
+  recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+  const donePromise = new Promise((resolve) => {
+    recorder.onstop = async () => {
+      const blob = new Blob(chunks, { type: mimeType });
+      const res = await fetch('/api/save-recording', {
+        method: 'POST',
+        headers: { 'Content-Type': mimeType },
+        body: blob,
+      });
+      const info = await res.json();
+      document.title = `RECORDING_DONE:${info.bytes}`;
+      resolve(info);
+    };
+  });
+
+  recorder.start(1000);
+  document.title = `RECORDING:${sec}s:${mimeType}`;
+  setTimeout(() => recorder.stop(), sec * 1000);
+  await donePromise;
+}
+
 animate();
+maybeStartAutoRecord();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;

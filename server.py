@@ -49,6 +49,7 @@ from mcsim import (
 from mcsim.scripted_bots import (
     scripted_axe_policy,
     scripted_diapot_policy,
+    scripted_mace_policy,
     scripted_wtap_policy,
 )
 
@@ -66,9 +67,9 @@ except Exception as exc:
 
 
 def decode_action_numpy(act_idx: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Decode factorized int16 [1, 8 or 10] -> (disc int8[1, 8], aim float32[1, 2])."""
+    """Decode factorized int16 [1, 8/10/11] -> (disc int8[1, 9], aim float32[1, 2])."""
     a = act_idx.astype(np.int64)
-    disc = np.zeros((1, 8), dtype=np.int8)
+    disc = np.zeros((1, 9), dtype=np.int8)
     aim = np.zeros((1, 2), dtype=np.float32)
     axis = np.array(AXIS_VALS, dtype=np.int8)
     yaw_lut = np.array(YAW_BINS_DEG, dtype=np.float32)
@@ -86,6 +87,7 @@ def decode_action_numpy(act_idx: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     else:
         disc[0, 6] = 0
         disc[0, 7] = 0
+    disc[0, 8] = a[0, 10] if a.shape[1] >= 11 else 0
     aim[0, 0] = yaw_lut[a[0, 6]]
     aim[0, 1] = pitch_lut[a[0, 7]]
     return disc, aim
@@ -180,6 +182,8 @@ class ViserEngine:
             except Exception:
                 pass
         run_name = ckpt_path.parent.parent.name.lower()
+        if "mace" in run_name:
+            return "mace"
         if "diapot" in run_name:
             return "diapot"
         if "axe" in run_name:
@@ -240,6 +244,14 @@ class ViserEngine:
             cfg.max_ticks = 3600
             cfg.spawn_distance_min = 6.0
             cfg.spawn_distance_max = 10.0
+        elif k == "mace":
+            cfg = SimConfig.default_mace()
+            cfg.max_ticks = 3600
+            cfg.spawn_distance_min = 10.0
+            cfg.spawn_distance_max = 16.0
+            cfg.auto_reset = 1
+            cfg.seed = 2026
+            return cfg
         else:
             cfg = SimConfig.default_sword()
             cfg.max_ticks = 1200
@@ -253,7 +265,7 @@ class ViserEngine:
 
     def _switch_kit(self, kit: str) -> None:
         k = kit.lower()
-        if k not in ("sword", "axe", "diapot") or k == self.kit:
+        if k not in ("sword", "axe", "diapot", "mace") or k == self.kit:
             return
         self.kit = k
         self.sim.close()
@@ -263,7 +275,12 @@ class ViserEngine:
         self.wins = [0, 0]
 
     def _scripted_label(self) -> str:
-        return {"sword": "Scripted W-Tapper", "axe": "Scripted Axe Bot", "diapot": "Scripted DiaPot Bot"}[self.kit]
+        return {
+            "sword": "Scripted W-Tapper",
+            "axe": "Scripted Axe Bot",
+            "diapot": "Scripted DiaPot Bot",
+            "mace": "Scripted ElyMace Bot",
+        }[self.kit]
 
     def _resolve_agent(self, mode: str, agent: PolicyAgent) -> Tuple[str, Optional[PolicyAgent]]:
         if mode == "scripted":
@@ -314,6 +331,14 @@ class ViserEngine:
             "food_items": int(st.food_items),
             "speed_ticks": int(st.speed_ticks),
             "str_ticks": int(st.strength_ticks),
+            "absorption": round(float(st.absorption), 2),
+            "regen_ticks": int(st.regen_ticks),
+            "wind_charges": int(st.wind_charges),
+            "pearls": int(st.pearls),
+            "totems": int(st.totems),
+            "gliding": bool(st.is_gliding),
+            "elytra": bool(st.wearing_elytra),
+            "offhand": int(st.offhand_slot),
             "dealt": round(float(dmg_dealt), 3),
             "taken": round(float(dmg_taken), 3),
             "flags": int(flags),
@@ -324,13 +349,15 @@ class ViserEngine:
         lbl0, ag0 = self._resolve_agent(self.p0_mode, self.agent0)
         lbl1, ag1 = self._resolve_agent(self.p1_mode, self.agent1)
 
-        disc = np.zeros((1, 2, 8), dtype=np.int8)
+        disc = np.zeros((1, 2, 9), dtype=np.int8)
         aim = np.zeros((1, 2, 2), dtype=np.float32)
 
         if self.kit == "axe":
             s_disc, s_aim = scripted_axe_policy(self.obs)
         elif self.kit == "diapot":
             s_disc, s_aim = scripted_diapot_policy(self.obs)
+        elif self.kit == "mace":
+            s_disc, s_aim = scripted_mace_policy(self.obs)
         else:
             s_disc, s_aim = scripted_wtap_policy(self.obs)
 
@@ -511,6 +538,9 @@ LOCAL_SOUND_PREFIXES: Dict[str, List[str]] = {
     "shield_break": ["minecraft/sounds/item/shield/break"],
     "bow":          ["minecraft/sounds/random/bow", "minecraft/sounds/item/crossbow/shoot"],
     "potion":       ["minecraft/sounds/random/glass"],
+    "mace_smash":   ["minecraft/sounds/item/mace/smash_ground_heavy", "minecraft/sounds/item/mace/smash_ground", "minecraft/sounds/item/mace/smash_air"],
+    "wind_charge":  ["minecraft/sounds/entity/wind_charge/wind_burst"],
+    "totem":        ["minecraft/sounds/item/totem/use_totem"],
 }
 
 
@@ -824,6 +854,16 @@ def make_handler(engine: ViserEngine, local_mc: LocalMinecraftAssets):
                 return
             if path == "/api/local-mc/scan":
                 self._send_json(local_mc.scan())
+                return
+            if path == "/api/save-recording":
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length) if length > 0 else b""
+                ext = "mp4" if "mp4" in (self.headers.get("Content-Type", "").lower()) else "webm"
+                rec_dir = ROOT / "recordings"
+                rec_dir.mkdir(parents=True, exist_ok=True)
+                out_path = rec_dir / f"mcviser_recording.{ext}"
+                out_path.write_bytes(raw)
+                self._send_json({"ok": True, "path": str(out_path), "bytes": len(raw)})
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
 
