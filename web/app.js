@@ -309,13 +309,32 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   totemGroup.visible = false;
   lArm.pivot.add(totemGroup);
 
-  // Subtle colored team ring under feet for instant P1 vs P2 readability
+  // Ground-pinned team ring + soft drop-shadow + vertical altitude tether (stays on floor y=0 when airborne!)
+  const groundMarker = new THREE.Group();
   const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
   ringGeo.rotateX(-Math.PI / 2);
-  const ringMat = new THREE.MeshBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const ringMat = new THREE.MeshBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
   const teamRing = new THREE.Mesh(ringGeo, ringMat);
   teamRing.position.y = 0.02;
-  root.add(teamRing);
+  groundMarker.add(teamRing);
+
+  const shadowGeo = new THREE.CircleGeometry(0.35, 20);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false });
+  const groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
+  groundShadow.position.y = 0.015;
+  groundMarker.add(groundShadow);
+
+  const altGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0.02, 0),
+    new THREE.Vector3(0, 1.0, 0),
+  ]);
+  const altLine = new THREE.Line(
+    altGeo,
+    new THREE.LineBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.45 })
+  );
+  altLine.visible = false;
+  groundMarker.add(altLine);
 
   // F3+B Exact Hitbox Wireframe (0.6 x 1.8 x 0.6)
   const hbGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.6, 1.8, 0.6));
@@ -345,6 +364,9 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   return {
     root,
     bodyRoot,
+    groundMarker,
+    groundShadow,
+    altLine,
     skinMat,
     armorMat,
     swordMat,
@@ -432,19 +454,26 @@ const arenaMats = {
 };
 
 let currentTheme = 'stone';
+let currentArenaHalf = 12;
 function refreshArenaTextures() {
   const th = ARENA_THEMES[currentTheme] || ARENA_THEMES.stone;
-  arenaMats.floor.map  = loadPixelTexture(activeTexUrls[th.floor], 24, 24);
-  arenaMats.border.map = loadPixelTexture(activeTexUrls[th.border], 24, 1);
-  arenaMats.wall.map   = loadPixelTexture(activeTexUrls[th.wall], 24, 2);
+  const span = Math.max(2, Math.round(currentArenaHalf * 2));
+  arenaMats.floor.map  = loadPixelTexture(activeTexUrls[th.floor], span, span);
+  arenaMats.border.map = loadPixelTexture(activeTexUrls[th.border], span, 1);
+  arenaMats.wall.map   = loadPixelTexture(activeTexUrls[th.wall], span, 2);
   arenaMats.pillar.map = loadPixelTexture(activeTexUrls[th.pillar], 1, 6);
-  arenaMats.glass.map  = loadPixelTexture(activeTexUrls['blocks/arena_glass.png'], 24, 4);
+  arenaMats.glass.map  = loadPixelTexture(activeTexUrls['blocks/arena_glass.png'], span, 4);
   Object.values(arenaMats).forEach((m) => (m.needsUpdate = true));
 }
 
-let currentArenaHalf = 12;
 function buildArena(halfX = 12, halfZ = 12) {
   currentArenaHalf = halfX;
+  const scDyn = halfX + 4;
+  sunLight.shadow.camera.left = -scDyn;
+  sunLight.shadow.camera.right = scDyn;
+  sunLight.shadow.camera.top = scDyn;
+  sunLight.shadow.camera.bottom = -scDyn;
+  sunLight.shadow.camera.updateProjectionMatrix();
   arenaGroup.clear();
   const W = halfX * 2;
   const D = halfZ * 2;
@@ -508,6 +537,8 @@ const rigs = [
 ];
 scene.add(rigs[0].root);
 scene.add(rigs[1].root);
+scene.add(rigs[0].groundMarker);
+scene.add(rigs[1].groundMarker);
 
 // Crit & Hit Particle Pool
 let particlesEnabled = true;
@@ -1104,6 +1135,18 @@ function animate() {
       const pitch = a.pitch + (b.pitch - a.pitch) * t;
 
       rig.root.position.set(x, y, z);
+      // Keep team ring + shadow pinned on the floor y=0 directly under the player!
+      rig.groundMarker.position.set(x, 0, z);
+      const airScale = Math.max(0.45, 1.0 - y * 0.035);
+      rig.groundShadow.scale.setScalar(airScale);
+      if (y > 0.35) {
+        rig.altLine.visible = true;
+        const ap = rig.altLine.geometry.attributes.position;
+        ap.setXYZ(1, 0, y, 0);
+        ap.needsUpdate = true;
+      } else {
+        rig.altLine.visible = false;
+      }
       rig.bodyRoot.rotation.y = -yaw * Math.PI / 180;
       rig.head.pivot.rotation.x = b.gliding ? -0.45 : (pitch * Math.PI / 180);
 
