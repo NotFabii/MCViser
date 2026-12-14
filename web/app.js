@@ -29,13 +29,25 @@ const DEFAULT_TEXTURES = {
   'skins/fighter_classic.png':     '/assets/textures/skins/fighter_classic.png',
   'items/crystal_sword.png':       '/assets/textures/items/crystal_sword.png',
   'items/crystal_axe.png':         '/assets/textures/items/crystal_axe.png',
+  'items/netherite_sword.png':     null,
+  'items/netherite_axe.png':       null,
+  'items/mace.png':                null,
+  'items/wind_charge.png':         null,
+  'items/ender_pearl.png':         null,
+  'items/golden_apple.png':        null,
+  'items/totem.png':               null,
+  'items/elytra_item.png':         null,
+  'items/netherite_chestplate.png':null,
   'items/wooden_bow.png':          '/assets/textures/items/wooden_bow.png',
   'items/crossbow.png':            '/assets/textures/items/crossbow.png',
   'items/splash_potion.png':       '/assets/textures/items/splash_potion.png',
   'items/golden_carrot.png':       '/assets/textures/items/golden_carrot.png',
   'items/shield_front.png':        '/assets/textures/items/shield_front.png',
+  'entity/elytra.png':             null,
   'armor/crystal_armor.png':       '/assets/textures/armor/crystal_armor.png',
   'armor/crystal_leggings.png':    null,
+  'armor/netherite_armor.png':     null,
+  'armor/netherite_leggings.png':  null,
   'hud/heart_full.png':            '/assets/textures/hud/heart_full.png',
   'hud/heart_half.png':            '/assets/textures/hud/heart_half.png',
   'hud/heart_empty.png':           '/assets/textures/hud/heart_empty.png',
@@ -136,6 +148,65 @@ function loadArmorTexture(layer1Url, layer2Url = null) {
 }
 
 /**
+ * Load Shield texture: auto-crops the 12x22 front plank+iron face from a standard 64x64
+ * Minecraft shield_base_nopattern.png atlas, or uses built-in non-square shield textures directly.
+ */
+function loadShieldTexture(url) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 24;
+  canvas.height = 44;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  loadImageEl(url).then((img) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img.width === img.height && img.width >= 64) {
+      const s = img.width / 64;
+      ctx.drawImage(img, 1 * s, 1 * s, 12 * s, 22 * s, 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, canvas.width, canvas.height);
+    }
+    tex.needsUpdate = true;
+  }).catch(() => {});
+  return tex;
+}
+
+/**
+ * Load Elytra wing texture: crops the iconic 12x20 wing silhouette at (34, 2) from a standard
+ * 64x32 Minecraft wings/elytra.png atlas, optionally mirrored for the opposite wing.
+ */
+function loadElytraWingTexture(url, flipX = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 24;
+  canvas.height = 40;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  loadImageEl(url).then((img) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    if (flipX) {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    const sx = img.width / 64;
+    const sy = img.height / 32;
+    ctx.drawImage(img, 34 * sx, 2 * sy, 12 * sx, 20 * sy, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    tex.needsUpdate = true;
+  }).catch(() => {});
+  return tex;
+}
+
+/**
  * Create a BoxGeometry with exact 64x64 humanoid voxel UV mapping.
  * Unit scale: 1 pixel = (1 / 16) * 0.9375 blocks.
  */
@@ -223,12 +294,20 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
 
   // Dynamic Mainhand Item in Right Hand (swaps cleanly across Sword, Axe, Crossbow, Bow, Potion, Carrot)
   const itemTexCache = {
-    sword:    loadPixelTexture(swordUrl),
-    axe:      loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
-    bow:      loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
-    crossbow: loadPixelTexture(activeTexUrls['items/crossbow.png']),
-    potion:   loadPixelTexture(activeTexUrls['items/splash_potion.png']),
-    carrot:   loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
+    sword:      loadPixelTexture(swordUrl),
+    axe:        loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
+    neth_sword: null,
+    neth_axe:   null,
+    mace:       null,
+    wind_charge:null,
+    ender_pearl:null,
+    gapple:     null,
+    elytra_item:null,
+    neth_chest: null,
+    bow:        loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
+    crossbow:   loadPixelTexture(activeTexUrls['items/crossbow.png']),
+    potion:     loadPixelTexture(activeTexUrls['items/splash_potion.png']),
+    carrot:     loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
   };
   const swordMat = new THREE.MeshBasicMaterial({
     map: itemTexCache.sword,
@@ -259,18 +338,19 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   rArm.pivot.add(maceGroup);
 
   // 3D Elytra Wings on Back of Torso (fold neatly when walking, spread wide when gliding!)
-  const elytraMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, side: THREE.DoubleSide });
+  const elytraMatL = new THREE.MeshLambertMaterial({ color: 0x94a3b8, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  const elytraMatR = new THREE.MeshLambertMaterial({ color: 0x94a3b8, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
   const elytraL = new THREE.Group();
   elytraL.position.set(0.08, 0.32, -0.16);
-  const wingGeoL = new THREE.BoxGeometry(0.46, 0.96, 0.04);
-  const wingMeshL = new THREE.Mesh(wingGeoL, elytraMat);
+  const wingGeoL = new THREE.BoxGeometry(0.48, 0.96, 0.04);
+  const wingMeshL = new THREE.Mesh(wingGeoL, elytraMatL);
   wingMeshL.position.set(0.18, -0.45, -0.02);
   wingMeshL.castShadow = true;
   elytraL.add(wingMeshL);
 
   const elytraR = new THREE.Group();
   elytraR.position.set(-0.08, 0.32, -0.16);
-  const wingMeshR = new THREE.Mesh(wingGeoL, elytraMat);
+  const wingMeshR = new THREE.Mesh(wingGeoL, elytraMatR);
   wingMeshR.position.set(-0.18, -0.45, -0.02);
   wingMeshR.castShadow = true;
   elytraR.add(wingMeshR);
@@ -282,7 +362,7 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
 
   // 3D Offhand Shield on Left Arm (visible in Axe & Mace kits; raises across chest when blocking!)
   const shieldMat = new THREE.MeshLambertMaterial({
-    map: loadPixelTexture(activeTexUrls['items/shield_front.png']),
+    map: loadShieldTexture(activeTexUrls['items/shield_front.png']),
     transparent: true,
     opacity: 1.0,
   });
@@ -293,7 +373,7 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   shieldMesh.visible = false;
   lArm.pivot.add(shieldMesh);
 
-  // 3D Totem of Undying in Left Hand (ElyMace offhand when holding Totem!)
+  // Offhand Totem of Undying: real Minecraft Totem sprite when loaded, else 3D golden fallback box
   const totemGroup = new THREE.Group();
   const totemBody = new THREE.Mesh(
     new THREE.BoxGeometry(0.22, 0.34, 0.08),
@@ -308,6 +388,13 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   totemGroup.position.set(0.06, -0.36, 0.22);
   totemGroup.visible = false;
   lArm.pivot.add(totemGroup);
+
+  const totemSpriteMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  const totemSpriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), totemSpriteMat);
+  totemSpriteMesh.position.set(0.04, -0.36, 0.28);
+  totemSpriteMesh.rotation.set(0, Math.PI * 0.35, 0.12);
+  totemSpriteMesh.visible = false;
+  lArm.pivot.add(totemSpriteMesh);
 
   // Ground-pinned team ring + soft drop-shadow + vertical altitude tether (stays on floor y=0 when airborne!)
   const groundMarker = new THREE.Group();
@@ -369,16 +456,24 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     altLine,
     skinMat,
     armorMat,
+    diamondArmorTex: armorMat.map,
+    netheriteArmorTex: null,
+    activeArmorKit: 'diamond',
     swordMat,
     swordMesh,
     maceGroup,
     maceHeadMat,
     elytraGroup,
+    elytraMatL,
+    elytraMatR,
     elytraL,
     elytraR,
     shieldMat,
     shieldMesh,
     totemGroup,
+    totemSpriteMat,
+    totemSpriteMesh,
+    hasTotemTex: false,
     itemTexCache,
     activeItemKey: 'sword',
     armorMeshes,
@@ -701,25 +796,63 @@ const packStatus = document.getElementById('pack-status');
 function refreshCharacterMaterials() {
   rigs[0].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_cobalt.png']);
   rigs[1].skinMat.map = loadPixelTexture(activeTexUrls['skins/fighter_crimson.png']);
-  const armorTex = loadArmorTexture(activeTexUrls['armor/crystal_armor.png'], activeTexUrls['armor/crystal_leggings.png']);
+  const diaArmorTex = loadArmorTexture(activeTexUrls['armor/crystal_armor.png'], activeTexUrls['armor/crystal_leggings.png']);
+  const nethArmorTex = activeTexUrls['armor/netherite_armor.png']
+    ? loadArmorTexture(activeTexUrls['armor/netherite_armor.png'], activeTexUrls['armor/netherite_leggings.png'])
+    : null;
+  const optTex = (k) => (activeTexUrls[k] ? loadPixelTexture(activeTexUrls[k]) : null);
   const itemMaps = {
-    sword:    loadPixelTexture(activeTexUrls['items/crystal_sword.png']),
-    axe:      loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
-    bow:      loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
-    crossbow: loadPixelTexture(activeTexUrls['items/crossbow.png']),
-    potion:   loadPixelTexture(activeTexUrls['items/splash_potion.png']),
-    carrot:   loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
+    sword:      loadPixelTexture(activeTexUrls['items/crystal_sword.png']),
+    axe:        loadPixelTexture(activeTexUrls['items/crystal_axe.png']),
+    neth_sword: optTex('items/netherite_sword.png'),
+    neth_axe:   optTex('items/netherite_axe.png'),
+    mace:       optTex('items/mace.png'),
+    wind_charge:optTex('items/wind_charge.png'),
+    ender_pearl:optTex('items/ender_pearl.png'),
+    gapple:     optTex('items/golden_apple.png'),
+    elytra_item:optTex('items/elytra_item.png'),
+    neth_chest: optTex('items/netherite_chestplate.png'),
+    bow:        loadPixelTexture(activeTexUrls['items/wooden_bow.png']),
+    crossbow:   loadPixelTexture(activeTexUrls['items/crossbow.png']),
+    potion:     loadPixelTexture(activeTexUrls['items/splash_potion.png']),
+    carrot:     loadPixelTexture(activeTexUrls['items/golden_carrot.png']),
   };
-  const shieldTex = loadPixelTexture(activeTexUrls['items/shield_front.png']);
+  const shieldTex = loadShieldTexture(activeTexUrls['items/shield_front.png']);
+  const elytraTexL = activeTexUrls['entity/elytra.png'] ? loadElytraWingTexture(activeTexUrls['entity/elytra.png'], false) : null;
+  const elytraTexR = activeTexUrls['entity/elytra.png'] ? loadElytraWingTexture(activeTexUrls['entity/elytra.png'], true) : null;
+  const totemTex = optTex('items/totem.png');
+
   for (const r of rigs) {
-    r.armorMat.map = armorTex;
+    r.diamondArmorTex = diaArmorTex;
+    r.netheriteArmorTex = nethArmorTex;
+    r.activeArmorKit = '';
+    r.armorMat.map = (currentKit === 'mace' && nethArmorTex) ? nethArmorTex : diaArmorTex;
     Object.assign(r.itemTexCache, itemMaps);
-    r.swordMat.map = r.itemTexCache[r.activeItemKey] || itemMaps.sword;
+    r.activeItemKey = '';
+    r.swordMat.map = r.itemTexCache.sword;
     r.shieldMat.map = shieldTex;
+    r.elytraMatL.map = elytraTexL;
+    r.elytraMatR.map = elytraTexR;
+    r.elytraMatL.color.setHex(elytraTexL ? 0xffffff : 0x94a3b8);
+    r.elytraMatR.color.setHex(elytraTexR ? 0xffffff : 0x94a3b8);
+    r.hasTotemTex = Boolean(totemTex);
+    r.totemSpriteMat.map = totemTex;
     r.skinMat.needsUpdate = true;
     r.armorMat.needsUpdate = true;
     r.swordMat.needsUpdate = true;
     r.shieldMat.needsUpdate = true;
+    r.elytraMatL.needsUpdate = true;
+    r.elytraMatR.needsUpdate = true;
+    r.totemSpriteMat.needsUpdate = true;
+  }
+  // Update flying Wind Charge & Ender Pearl projectile sprites
+  if (typeof projSprites !== 'undefined') {
+    projSprites.windTex = itemMaps.wind_charge;
+    projSprites.pearlTex = itemMaps.ender_pearl;
+    for (const pm of projMeshes) {
+      if (pm.windMat) { pm.windMat.map = itemMaps.wind_charge; pm.windMat.needsUpdate = true; }
+      if (pm.pearlMat) { pm.pearlMat.map = itemMaps.ender_pearl; pm.pearlMat.needsUpdate = true; }
+    }
   }
   critSpriteMat.map = loadPixelTexture(activeTexUrls['particles/crit_star.png']);
   critSpriteMat.needsUpdate = true;
@@ -825,8 +958,9 @@ let isPaused = false;
 let currentSpeed = 1.0;
 let camMode = 'autotrack';
 
-// Pre-allocated 3D Projectile Pool (up to 4 simultaneous Arrows / Splash Potions)
+// Pre-allocated 3D Projectile Pool (up to 6 simultaneous Arrows / Splash Potions / Wind Charges / Pearls)
 const projMeshes = [];
+const projSprites = { windTex: null, pearlTex: null };
 const arrowGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6);
 arrowGeo.rotateX(Math.PI * 0.5);
 const potGeo = new THREE.SphereGeometry(0.16, 10, 10);
@@ -843,7 +977,19 @@ for (let k = 0; k < 6; k++) {
   potM.visible = false;
   scene.add(potM);
 
-  projMeshes.push({ arrow: arrowM, pot: potM });
+  const windMat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.1 });
+  const windSp = new THREE.Sprite(windMat);
+  windSp.scale.set(0.55, 0.55, 1);
+  windSp.visible = false;
+  scene.add(windSp);
+
+  const pearlMat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.1 });
+  const pearlSp = new THREE.Sprite(pearlMat);
+  pearlSp.scale.set(0.42, 0.42, 1);
+  pearlSp.visible = false;
+  scene.add(pearlSp);
+
+  projMeshes.push({ arrow: arrowM, pot: potM, windSp, windMat, pearlSp, pearlMat });
 }
 
 function populateAgentSelect(sel, ckpts, currentVal) {
@@ -1020,19 +1166,27 @@ es.onmessage = (evt) => {
     }
   }
 
-  // Update 3D Projectiles (Arrows & Splash Potions)
+  // Update 3D Projectiles (Arrows, Splash Potions, Wind Charges & Ender Pearls)
   const projs = frame.proj || [];
   for (let k = 0; k < projMeshes.length; k++) {
     const pm = projMeshes[k];
+    pm.arrow.visible = false;
+    pm.pot.visible = false;
+    pm.windSp.visible = false;
+    pm.pearlSp.visible = false;
     if (k < projs.length) {
       const pr = projs[k];
       if (pr.kind === 1) {
         pm.arrow.visible = true;
-        pm.pot.visible = false;
         pm.arrow.position.set(pr.x, pr.y, pr.z);
         pm.arrow.lookAt(pr.x + pr.vx, pr.y + pr.vy, pr.z + pr.vz);
+      } else if (pr.kind === 5 && projSprites.windTex) {
+        pm.windSp.visible = true;
+        pm.windSp.position.set(pr.x, pr.y, pr.z);
+      } else if (pr.kind === 6 && projSprites.pearlTex) {
+        pm.pearlSp.visible = true;
+        pm.pearlSp.position.set(pr.x, pr.y, pr.z);
       } else {
-        pm.arrow.visible = false;
         pm.pot.visible = true;
         pm.pot.position.set(pr.x, pr.y, pr.z);
         const col = pr.kind === 2 ? 0xf43f5e
@@ -1043,9 +1197,6 @@ es.onmessage = (evt) => {
         pm.pot.scale.setScalar(sc);
         pm.pot.material.color.setHex(col);
       }
-    } else {
-      pm.arrow.visible = false;
-      pm.pot.visible = false;
     }
   }
 
@@ -1205,14 +1356,32 @@ function animate() {
         else if (b.slot === 3) { itemKey = 'potion'; itemTint = 0xf59e0b; }
         else if (b.slot === 4) { itemKey = 'carrot'; }
       } else if (currentKit === 'mace') {
-        if (b.slot === 0) { itemKey = 'sword'; itemTint = 0x94a3b8; }
-        else if (b.slot === 1) { itemKey = 'axe'; itemTint = 0x94a3b8; }
-        else if (b.slot === 2) { showMace = true; rig.maceHeadMat.emissive.setHex(0x38bdf8); } // Density V + Wind Burst
-        else if (b.slot === 3) { showMace = true; rig.maceHeadMat.emissive.setHex(0xf59e0b); } // Breach IV
-        else if (b.slot === 4) { itemKey = 'potion'; itemTint = 0xe0f2fe; } // Wind Charge
-        else if (b.slot === 5) { itemKey = 'potion'; itemTint = 0x0d9488; } // Ender Pearl
-        else if (b.slot === 6) { itemKey = 'carrot'; itemTint = 0xfacc15; } // Golden Apple
-        else if (b.slot === 7) { itemKey = 'sword'; itemTint = 0x475569; }  // Chestplate/Elytra swap
+        if (b.slot === 0) {
+          if (rig.itemTexCache.neth_sword) { itemKey = 'neth_sword'; itemTint = 0xffffff; }
+          else { itemKey = 'sword'; itemTint = 0x94a3b8; }
+        } else if (b.slot === 1) {
+          if (rig.itemTexCache.neth_axe) { itemKey = 'neth_axe'; itemTint = 0xffffff; }
+          else { itemKey = 'axe'; itemTint = 0x94a3b8; }
+        } else if (b.slot === 2) {
+          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xe0f2fe; } // Real MC Mace (Density V glint)
+          else { showMace = true; rig.maceHeadMat.emissive.setHex(0x38bdf8); }
+        } else if (b.slot === 3) {
+          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xfef3c7; } // Real MC Mace (Breach IV glint)
+          else { showMace = true; rig.maceHeadMat.emissive.setHex(0xf59e0b); }
+        } else if (b.slot === 4) {
+          if (rig.itemTexCache.wind_charge) { itemKey = 'wind_charge'; itemTint = 0xffffff; }
+          else { itemKey = 'potion'; itemTint = 0xe0f2fe; }
+        } else if (b.slot === 5) {
+          if (rig.itemTexCache.ender_pearl) { itemKey = 'ender_pearl'; itemTint = 0xffffff; }
+          else { itemKey = 'potion'; itemTint = 0x0d9488; }
+        } else if (b.slot === 6) {
+          if (rig.itemTexCache.gapple) { itemKey = 'gapple'; itemTint = 0xffffff; }
+          else { itemKey = 'carrot'; itemTint = 0xfacc15; }
+        } else if (b.slot === 7) {
+          if (b.elytra && rig.itemTexCache.neth_chest) { itemKey = 'neth_chest'; itemTint = 0xffffff; }
+          else if (!b.elytra && rig.itemTexCache.elytra_item) { itemKey = 'elytra_item'; itemTint = 0xffffff; }
+          else { itemKey = 'sword'; itemTint = 0x475569; }
+        }
       }
       rig.maceGroup.visible = showMace;
       rig.swordMesh.visible = !showMace;
@@ -1220,7 +1389,7 @@ function animate() {
         rig.activeItemKey = itemKey;
         rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
         rig.swordMat.needsUpdate = true;
-        if (itemKey === 'axe') {
+        if (itemKey === 'axe' || itemKey === 'neth_axe') {
           // Flip axe across handle diagonal (x,y)->(y,x) so top-left blade edge faces forward (+Z)
           rig.swordMesh.scale.set(1, -1, 1);
           rig.swordMesh.rotation.set(0, -Math.PI * 0.5, Math.PI * 0.5 - 0.26);
@@ -1231,10 +1400,11 @@ function animate() {
       }
       rig.swordMat.color.setHex(itemTint);
 
-      // Update 3D Offhand Shield / Totem of Undying
+      // Update 3D Offhand Shield / Totem of Undying (uses real MC Totem sprite when loaded!)
       const showShield = (currentKit === 'axe') || (currentKit === 'mace' && b.offhand === 0);
       const showTotem  = (currentKit === 'mace' && b.offhand === 1 && b.totems > 0);
-      rig.totemGroup.visible = showTotem;
+      rig.totemSpriteMesh.visible = showTotem && rig.hasTotemTex;
+      rig.totemGroup.visible = showTotem && !rig.hasTotemTex;
       if (showShield) {
         rig.shieldMesh.visible = true;
         if (b.blocking) {
@@ -1269,9 +1439,15 @@ function animate() {
         rig.rArm.pivot.rotation.y = 0;
       }
 
-      // Red hurt flash (and dark Netherite armor tint in ElyMace kit!)
+      // Switch genuine Netherite vs Diamond armor texture per kit + red hurt flash
+      const wantArmorKit = (currentKit === 'mace' && rig.netheriteArmorTex) ? 'netherite' : 'diamond';
+      if (rig.activeArmorKit !== wantArmorKit) {
+        rig.activeArmorKit = wantArmorKit;
+        rig.armorMat.map = wantArmorKit === 'netherite' ? rig.netheriteArmorTex : rig.diamondArmorTex;
+        rig.armorMat.needsUpdate = true;
+      }
       const hurtTint = b.hurt > 0 ? 0xff7070 : 0xffffff;
-      const armorBase = currentKit === 'mace' ? 0x52525b : 0xffffff;
+      const armorBase = (currentKit === 'mace' && !rig.netheriteArmorTex) ? 0x52525b : 0xffffff;
       rig.skinMat.color.setHex(hurtTint);
       rig.armorMat.color.setHex(b.hurt > 0 ? 0xff7070 : armorBase);
 
