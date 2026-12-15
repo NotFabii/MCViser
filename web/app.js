@@ -257,12 +257,24 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     side: THREE.DoubleSide,
   });
 
+  // Hierarchical rig:
+  //   root (world x, y, z)
+  //    └─ yawRoot (body heading yaw)
+  //        └─ bodyRoot (centered at hip/mid-body y = CENTER_Y so Elytra pitch/roll pivots cleanly!)
+  const CENTER_Y = 0.85;
+  const yawRoot = new THREE.Group();
+  root.add(yawRoot);
+
   const bodyRoot = new THREE.Group();
-  root.add(bodyRoot);
+  bodyRoot.rotation.order = 'YXZ';
+  bodyRoot.position.set(0, CENTER_Y, 0);
+  yawRoot.add(bodyRoot);
 
   const addLimb = (pw, ph, pd, u, v, pivotPos, meshOffset, hasArmor = true) => {
     const pivot = new THREE.Group();
-    pivot.position.set(...pivotPos);
+    pivot.rotation.order = 'YXZ';
+    const basePos = [pivotPos[0], pivotPos[1] - CENTER_Y, pivotPos[2]];
+    pivot.position.set(...basePos);
     const mesh = new THREE.Mesh(makeHumanoidBox(pw, ph, pd, u, v, 0), skinMat);
     mesh.position.set(...meshOffset);
     mesh.castShadow = true;
@@ -276,7 +288,7 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
       pivot.add(armorMesh);
     }
     bodyRoot.add(pivot);
-    return { pivot, mesh, armorMesh };
+    return { pivot, mesh, armorMesh, basePos };
   };
 
   // Legs: 4x12x4 px, hip at y = 12*PX
@@ -337,21 +349,23 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   maceGroup.visible = false;
   rArm.pivot.add(maceGroup);
 
-  // 3D Elytra Wings on Back of Torso (fold neatly when walking, spread wide when gliding!)
+  // 3D Elytra Wings on Back of Torso (fold neatly when walking, spread into swept V-wing when gliding!)
   const elytraMatL = new THREE.MeshLambertMaterial({ color: 0x94a3b8, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
   const elytraMatR = new THREE.MeshLambertMaterial({ color: 0x94a3b8, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
   const elytraL = new THREE.Group();
-  elytraL.position.set(0.08, 0.32, -0.16);
-  const wingGeoL = new THREE.BoxGeometry(0.48, 0.96, 0.04);
+  elytraL.rotation.order = 'ZYX';
+  elytraL.position.set(0.06, 0.34, -0.14);
+  const wingGeoL = new THREE.BoxGeometry(0.46, 0.94, 0.035);
   const wingMeshL = new THREE.Mesh(wingGeoL, elytraMatL);
-  wingMeshL.position.set(0.18, -0.45, -0.02);
+  wingMeshL.position.set(0.18, -0.44, -0.02);
   wingMeshL.castShadow = true;
   elytraL.add(wingMeshL);
 
   const elytraR = new THREE.Group();
-  elytraR.position.set(-0.08, 0.32, -0.16);
+  elytraR.rotation.order = 'ZYX';
+  elytraR.position.set(-0.06, 0.34, -0.14);
   const wingMeshR = new THREE.Mesh(wingGeoL, elytraMatR);
-  wingMeshR.position.set(-0.18, -0.45, -0.02);
+  wingMeshR.position.set(-0.18, -0.44, -0.02);
   wingMeshR.castShadow = true;
   elytraR.add(wingMeshR);
 
@@ -450,7 +464,9 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
 
   return {
     root,
+    yawRoot,
     bodyRoot,
+    centerY: CENTER_Y,
     groundMarker,
     groundShadow,
     altLine,
@@ -484,6 +500,15 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     walkPhase: 0,
     swingTimer: 0,
     stepTimer: 0,
+    bodyYaw: 0,
+    bodyYawInit: false,
+    glideBlend: 0,
+    crouchBlend: 0,
+    blockBlend: 0,
+    wingOpen: 0,
+    glidePitch: Math.PI * 0.5,
+    glideRoll: 0,
+    eatPhase: 0,
   };
 }
 
@@ -1112,7 +1137,11 @@ es.onmessage = (evt) => {
     const opp = frame.p[1 - i];
     const f = p.flags;
     if (f & FLAG_SWUNG) {
-      rigs[i].swingTimer = 1.0;
+      // Prevent 15-20 CPS spam from freezing the arm at swingTimer=1.0:
+      // only restart swing animation once the previous swing is >55% complete (like Minecraft LivingEntity.swing)
+      if (rigs[i].swingTimer < 0.45) {
+        rigs[i].swingTimer = 1.0;
+      }
       if (kit === 'axe' && (p.slot === 2 || p.slot === 3)) {
         sound.play('bow');
       } else if (!(f & FLAG_LANDED_HIT)) {
@@ -1166,39 +1195,7 @@ es.onmessage = (evt) => {
     }
   }
 
-  // Update 3D Projectiles (Arrows, Splash Potions, Wind Charges & Ender Pearls)
-  const projs = frame.proj || [];
-  for (let k = 0; k < projMeshes.length; k++) {
-    const pm = projMeshes[k];
-    pm.arrow.visible = false;
-    pm.pot.visible = false;
-    pm.windSp.visible = false;
-    pm.pearlSp.visible = false;
-    if (k < projs.length) {
-      const pr = projs[k];
-      if (pr.kind === 1) {
-        pm.arrow.visible = true;
-        pm.arrow.position.set(pr.x, pr.y, pr.z);
-        pm.arrow.lookAt(pr.x + pr.vx, pr.y + pr.vy, pr.z + pr.vz);
-      } else if (pr.kind === 5 && projSprites.windTex) {
-        pm.windSp.visible = true;
-        pm.windSp.position.set(pr.x, pr.y, pr.z);
-      } else if (pr.kind === 6 && projSprites.pearlTex) {
-        pm.pearlSp.visible = true;
-        pm.pearlSp.position.set(pr.x, pr.y, pr.z);
-      } else {
-        pm.pot.visible = true;
-        pm.pot.position.set(pr.x, pr.y, pr.z);
-        const col = pr.kind === 2 ? 0xf43f5e
-          : (pr.kind === 3 ? 0x38bdf8
-          : (pr.kind === 4 ? 0xf59e0b
-          : (pr.kind === 5 ? 0xe0f2fe : 0x0d9488)));
-        const sc = pr.kind === 5 ? 1.55 : (pr.kind === 6 ? 1.15 : 1.0);
-        pm.pot.scale.setScalar(sc);
-        pm.pot.material.color.setHex(col);
-      }
-    }
-  }
+  // Projectiles are updated smoothly at 60 FPS inside animate() using frame.proj + velocity interpolation!
 
   // Update HUD
   elP0Name.textContent = frame.labels[0];
@@ -1255,40 +1252,72 @@ es.onmessage = (evt) => {
   }
 };
 
+function wrapDeg(d) {
+  return ((d + 540) % 360) - 180;
+}
+
 function lerpAngleDeg(a, b, t) {
-  let diff = ((b - a + 540) % 360) - 180;
-  return a + diff * t;
+  return a + wrapDeg(b - a) * t;
 }
 
 const clock = new THREE.Clock();
+const camLookTarget = new THREE.Vector3(0, 1.2, 0);
+let camLookInit = false;
+const interpStates = [
+  { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eyeH: 1.62 },
+  { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, eyeH: 1.62 },
+];
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  const nowSec = performance.now() * 0.001;
 
   if (currFrame && prevFrame) {
     const tickMs = (1000 / 20) / Math.max(0.1, currentSpeed);
     const alpha = Math.min(1.0, (performance.now() - lastFrameTime) / tickMs);
+    const frameReset = currFrame.tick <= prevFrame.tick;
+    const damp = (rate) => 1.0 - Math.exp(-rate * dt);
 
     for (let i = 0; i < 2; i++) {
       const a = prevFrame.p[i];
       const b = currFrame.p[i];
       const rig = rigs[i];
 
-      // Don't interpolate across episode reset teleports
-      const jumpSq = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
-      const t = jumpSq > 9.0 ? 1.0 : alpha;
+      // Don't interpolate across episode resets or Ender Pearl / respawn teleports (check 3D dist + tick reset!)
+      const jumpSq = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2;
+      const snapped = frameReset || jumpSq > 16.0;
+      const t = snapped ? 1.0 : alpha;
 
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
       const z = a.z + (b.z - a.z) * t;
+      const vx = a.vx + (b.vx - a.vx) * t;
+      const vy = a.vy + (b.vy - a.vy) * t;
+      const vz = a.vz + (b.vz - a.vz) * t;
       const yaw = lerpAngleDeg(a.yaw, b.yaw, t);
       const pitch = a.pitch + (b.pitch - a.pitch) * t;
 
+      // Reset transient animation blends cleanly on episode reset / teleport
+      if (snapped || !rig.bodyYawInit) {
+        rig.bodyYaw = yaw;
+        rig.bodyYawInit = true;
+        if (frameReset) {
+          rig.glideBlend = b.gliding ? 1 : 0;
+          rig.crouchBlend = b.crouch ? 1 : 0;
+          rig.blockBlend = b.blocking ? 1 : 0;
+          rig.wingOpen = b.gliding ? 1 : 0;
+          rig.swingTimer = 0;
+          rig.glidePitch = Math.PI * 0.5;
+          rig.glideRoll = 0;
+        }
+      }
+
       rig.root.position.set(x, y, z);
-      // Keep team ring + shadow pinned on the floor y=0 directly under the player!
+
+      // Keep team ring + soft drop-shadow pinned on floor y=0 directly under the player!
       rig.groundMarker.position.set(x, 0, z);
-      const airScale = Math.max(0.45, 1.0 - y * 0.035);
+      const airScale = Math.max(0.42, 1.0 - y * 0.032);
       rig.groundShadow.scale.setScalar(airScale);
       if (y > 0.35) {
         rig.altLine.visible = true;
@@ -1298,51 +1327,147 @@ function animate() {
       } else {
         rig.altLine.visible = false;
       }
-      rig.bodyRoot.rotation.y = -yaw * Math.PI / 180;
-      rig.head.pivot.rotation.x = b.gliding ? -0.45 : (pitch * Math.PI / 180);
 
-      // Elytra glide Superman tilt vs Crouch animation
-      if (b.gliding) {
-        rig.bodyRoot.rotation.x = 1.25 + Math.max(-0.4, Math.min(0.4, pitch * Math.PI / 180 * 0.5));
-        rig.bodyRoot.position.y = 0.55;
-        rig.torso.pivot.rotation.x = 0;
+      // Smooth pose blends (framerate-independent exponential damping — zero 1-frame snapping!)
+      const isGliding = Boolean(b.gliding);
+      const isCrouching = Boolean(b.crouch) && !isGliding;
+      const isBlocking = Boolean(b.blocking);
+      rig.glideBlend  += ((isGliding ? 1.0 : 0.0) - rig.glideBlend) * damp(15.0);
+      rig.crouchBlend += ((isCrouching ? 1.0 : 0.0) - rig.crouchBlend) * damp(16.0);
+      rig.blockBlend  += ((isBlocking ? 1.0 : 0.0) - rig.blockBlend) * damp(18.0);
+      const gb = rig.glideBlend;
+      const cb = rig.crouchBlend;
+      const bb = rig.blockBlend;
+
+      // Authentic Minecraft bodyYaw vs headYaw:
+      // - While gliding: align body heading along actual horizontal flight velocity (fallback to look yaw)
+      // - While walking/attacking: smoothly follow look yaw, clamping head twist to ±50°
+      const hspeed = Math.hypot(vx, vz);
+      let desiredBodyYaw = yaw;
+      if (isGliding && hspeed > 0.08) {
+        desiredBodyYaw = Math.atan2(-vx, vz) * (180 / Math.PI);
+      }
+      const followRate = (isGliding || hspeed > 0.04 || rig.swingTimer > 0.2) ? 14.0 : 6.0;
+      const prevBodyYaw = rig.bodyYaw;
+      rig.bodyYaw = lerpAngleDeg(rig.bodyYaw, desiredBodyYaw, damp(followRate));
+      // Clamp head-to-body twist to ±55° like vanilla Minecraft LivingEntity.tickHeadTurn
+      const headDiff = wrapDeg(yaw - rig.bodyYaw);
+      if (!isGliding && Math.abs(headDiff) > 55) {
+        rig.bodyYaw = yaw - Math.sign(headDiff) * 55;
+      }
+      const headYawRel = isGliding ? Math.max(-35, Math.min(35, wrapDeg(yaw - rig.bodyYaw))) : wrapDeg(yaw - rig.bodyYaw);
+      const turnRateDeg = wrapDeg(rig.bodyYaw - prevBodyYaw) / Math.max(dt, 1e-3);
+
+      // Apply heading yaw on yawRoot (pure world-Y), then pitch & bank on bodyRoot (local X & Z!)
+      // Fixes the classic XYZ Euler glitch where players rolled sideways/upside-down when gliding!
+      rig.yawRoot.rotation.y = -rig.bodyYaw * Math.PI / 180;
+
+      // Exact Minecraft Elytra flight pitch from velocity vector + subtle turn banking
+      if (isGliding) {
+        const flightPitch = -Math.atan2(vy, Math.max(0.08, hspeed)); // + when diving down, - when climbing
+        const targetPitch = Math.PI * 0.5 + Math.max(-0.82, Math.min(0.88, flightPitch));
+        rig.glidePitch += (targetPitch - rig.glidePitch) * damp(12.0);
+        const targetRoll = Math.max(-0.42, Math.min(0.42, turnRateDeg * 0.0022));
+        rig.glideRoll += (targetRoll - rig.glideRoll) * damp(10.0);
       } else {
-        rig.bodyRoot.rotation.x = 0;
-        rig.bodyRoot.position.y = b.crouch ? -0.18 : 0.0;
-        rig.torso.pivot.rotation.x = b.crouch ? 0.25 : 0.0;
+        rig.glideRoll += (0 - rig.glideRoll) * damp(12.0);
       }
 
-      // 3D Elytra wings visibility & spread animation
+      // Smoothly pivot bodyRoot around center-of-mass (standing y=0.85 -> gliding y=0.34 inside 0.6m hitbox!)
+      rig.bodyRoot.position.y = rig.centerY * (1.0 - gb) + 0.34 * gb;
+      rig.bodyRoot.rotation.x = rig.glidePitch * gb;
+      rig.bodyRoot.rotation.z = rig.glideRoll * gb;
+
+      // Authentic Minecraft crouch posture (feet stay grounded on y=0; torso tilts forward; head/arms lower cleanly)
+      rig.torso.pivot.rotation.x = 0.48 * cb;
+      rig.torso.pivot.position.set(
+        rig.torso.basePos[0],
+        rig.torso.basePos[1] - 0.08 * cb,
+        rig.torso.basePos[2] - 0.04 * cb,
+      );
+      rig.rLeg.pivot.position.set(
+        rig.rLeg.basePos[0],
+        rig.rLeg.basePos[1],
+        rig.rLeg.basePos[2] - 0.16 * cb,
+      );
+      rig.lLeg.pivot.position.set(
+        rig.lLeg.basePos[0],
+        rig.lLeg.basePos[1],
+        rig.lLeg.basePos[2] - 0.16 * cb,
+      );
+      rig.head.pivot.position.set(
+        rig.head.basePos[0],
+        rig.head.basePos[1] - 0.18 * cb,
+        rig.head.basePos[2] + 0.08 * cb,
+      );
+      rig.rArm.pivot.position.set(
+        rig.rArm.basePos[0],
+        rig.rArm.basePos[1] - 0.14 * cb,
+        rig.rArm.basePos[2] + 0.05 * cb,
+      );
+      rig.lArm.pivot.position.set(
+        rig.lArm.basePos[0],
+        rig.lArm.basePos[1] - 0.14 * cb,
+        rig.lArm.basePos[2] + 0.05 * cb,
+      );
+
+      // Head orientation: looks forward (-45°) in Superman glide, tracks look yaw+pitch otherwise
+      const normalHeadPitch = Math.max(-1.45, Math.min(1.45, pitch * Math.PI / 180));
+      rig.head.pivot.rotation.x = normalHeadPitch * (1.0 - gb) + (-0.78) * gb;
+      rig.head.pivot.rotation.y = (-headYawRel * Math.PI / 180) * (1.0 - gb);
+
+      // 3D Elytra wings visibility & smooth aerodynamic spread animation (ElytraModel.setupAnim)
       const showElytra = (currentKit === 'mace') && Boolean(b.elytra);
       rig.elytraGroup.visible = showElytra;
       if (showElytra) {
-        const wingSpread = b.gliding ? 0.78 : 0.16;
-        const wingTilt = b.gliding ? 0.25 : 0.12;
-        rig.elytraL.rotation.set(wingTilt, 0, wingSpread);
-        rig.elytraR.rotation.set(wingTilt, 0, -wingSpread);
+        const fallingAir = (!b.ground && vy < -0.08) ? 0.35 : 0.0;
+        const targetWing = isGliding ? 1.0 : Math.max(fallingAir, cb * 0.25);
+        rig.wingOpen += (targetWing - rig.wingOpen) * damp(12.0);
+        const wo = rig.wingOpen;
+        const flutter = isGliding ? Math.sin(nowSec * 16.0 + i * 2.1) * 0.025 : 0.0;
+        const wingSpreadZ = 0.16 + wo * 0.78 + flutter; // spreads cleanly outward into swept wings
+        const wingLiftX   = 0.18 + wo * 0.16;           // lifts cleanly off the back (-Z, zero torso clipping!)
+        const wingSweepY  = wo * 0.18;                  // subtle aerodynamic sweep-back
+        rig.elytraL.rotation.set(wingLiftX, -wingSweepY,  wingSpreadZ);
+        rig.elytraR.rotation.set(wingLiftX,  wingSweepY, -wingSpreadZ);
+      } else {
+        rig.wingOpen = 0;
       }
       // Hide torso chestplate mesh while wearing Elytra
       const armorOn = document.getElementById('chk-armor').checked;
       rig.torso.armorMesh.visible = armorOn && !showElytra;
 
-      // Limb walk/sprint swing
-      const hspeed = Math.hypot(b.vx, b.vz);
-      if (hspeed > 0.015) {
-        rig.walkPhase += dt * (b.sprint ? 16.0 : 11.0) * Math.min(1.8, hspeed / 0.15);
+      // Limb animation: walk/sprint on ground, calm pose in mid-air, streamlined Superman pose when gliding!
+      if (b.ground && hspeed > 0.015 && !isGliding) {
+        rig.walkPhase += dt * (b.sprint ? 15.0 : 10.5) * Math.min(1.8, hspeed / 0.15);
         rig.stepTimer += dt * (b.sprint ? 3.8 : 2.6);
-        if (b.ground && rig.stepTimer >= 1.0) {
+        if (rig.stepTimer >= 1.0) {
           rig.stepTimer = 0;
           sound.play('step');
         }
+      } else if (!b.ground && !isGliding) {
+        // Gentle decay in mid-air so players don't frantically sprint-kick while flying through air
+        rig.walkPhase *= Math.exp(-3.5 * dt);
       } else {
-        rig.walkPhase *= 0.85;
+        rig.walkPhase *= Math.exp(-9.0 * dt);
       }
-      const swingAmp = Math.min(0.85, hspeed * 3.8);
-      rig.rLeg.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp;
-      rig.lLeg.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp;
-      rig.lArm.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp * 0.7;
+      const airDamp = b.ground ? 1.0 : 0.28;
+      const swingAmp = Math.min(0.85, hspeed * 3.6) * airDamp * (1.0 - gb);
+      const glideFlutter = Math.sin(nowSec * 9.0 + i) * 0.04 * gb;
 
-      // Update dynamic mainhand item texture, 3D Mace & tint based on active kit + slot
+      rig.rLeg.pivot.rotation.x = Math.sin(rig.walkPhase) * swingAmp + (0.06 + glideFlutter) * gb;
+      rig.lLeg.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp + (0.06 - glideFlutter) * gb;
+      rig.rLeg.pivot.rotation.z = -0.04 * gb;
+      rig.lLeg.pivot.rotation.z =  0.04 * gb;
+
+      // Left arm base pose (walking -> streamlined glide -> smooth shield raise)
+      const lArmWalkX = Math.sin(rig.walkPhase) * swingAmp * 0.7;
+      const lArmGlideX = 0.22;
+      const lArmBaseX = lArmWalkX * (1.0 - gb) + lArmGlideX * gb;
+      rig.lArm.pivot.rotation.x = lArmBaseX * (1.0 - bb) + (-0.88) * bb;
+      rig.lArm.pivot.rotation.z = 0.18 * gb * (1.0 - bb);
+
+      // Update dynamic mainhand item texture, 3D Mace, scale & orientation based on active kit + slot
       let itemKey = 'sword';
       let itemTint = 0xffffff;
       let showMace = false;
@@ -1363,10 +1488,10 @@ function animate() {
           if (rig.itemTexCache.neth_axe) { itemKey = 'neth_axe'; itemTint = 0xffffff; }
           else { itemKey = 'axe'; itemTint = 0x94a3b8; }
         } else if (b.slot === 2) {
-          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xe0f2fe; } // Real MC Mace (Density V glint)
+          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xe0f2fe; }
           else { showMace = true; rig.maceHeadMat.emissive.setHex(0x38bdf8); }
         } else if (b.slot === 3) {
-          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xfef3c7; } // Real MC Mace (Breach IV glint)
+          if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xfef3c7; }
           else { showMace = true; rig.maceHeadMat.emissive.setHex(0xf59e0b); }
         } else if (b.slot === 4) {
           if (rig.itemTexCache.wind_charge) { itemKey = 'wind_charge'; itemTint = 0xffffff; }
@@ -1389,54 +1514,70 @@ function animate() {
         rig.activeItemKey = itemKey;
         rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
         rig.swordMat.needsUpdate = true;
+        const isSmallHandheld = (
+          itemKey === 'wind_charge' || itemKey === 'ender_pearl' ||
+          itemKey === 'gapple' || itemKey === 'potion' || itemKey === 'carrot' ||
+          itemKey === 'elytra_item' || itemKey === 'neth_chest'
+        );
         if (itemKey === 'axe' || itemKey === 'neth_axe') {
-          // Flip axe across handle diagonal (x,y)->(y,x) so top-left blade edge faces forward (+Z)
+          rig.swordMesh.position.set(0.0, -0.38, 0.34);
           rig.swordMesh.scale.set(1, -1, 1);
           rig.swordMesh.rotation.set(0, -Math.PI * 0.5, Math.PI * 0.5 - 0.26);
+        } else if (isSmallHandheld) {
+          rig.swordMesh.position.set(0.0, -0.38, 0.24);
+          rig.swordMesh.scale.set(0.64, 0.64, 1);
+          rig.swordMesh.rotation.set(0, -Math.PI * 0.35, -0.15);
         } else {
+          rig.swordMesh.position.set(0.0, -0.38, 0.35);
           rig.swordMesh.scale.set(1, 1, 1);
           rig.swordMesh.rotation.set(0, -Math.PI * 0.5, -0.26);
         }
       }
       rig.swordMat.color.setHex(itemTint);
 
-      // Update 3D Offhand Shield / Totem of Undying (uses real MC Totem sprite when loaded!)
+      // Update 3D Offhand Shield / Totem of Undying with smooth raise/lower blend
       const showShield = (currentKit === 'axe') || (currentKit === 'mace' && b.offhand === 0);
       const showTotem  = (currentKit === 'mace' && b.offhand === 1 && b.totems > 0);
       rig.totemSpriteMesh.visible = showTotem && rig.hasTotemTex;
       rig.totemGroup.visible = showTotem && !rig.hasTotemTex;
       if (showShield) {
         rig.shieldMesh.visible = true;
-        if (b.blocking) {
-          rig.lArm.pivot.rotation.x = -0.85;
-          rig.lArm.pivot.rotation.y = -0.55;
-          rig.shieldMesh.position.set(-0.08, -0.30, 0.28);
-          rig.shieldMesh.rotation.set(0, 0, 0);
-          rig.shieldMat.opacity = 1.0;
-        } else {
-          rig.lArm.pivot.rotation.y = 0;
-          rig.shieldMesh.position.set(0.16, -0.36, 0.16);
-          rig.shieldMesh.rotation.set(0, -Math.PI * 0.38, 0);
-          rig.shieldMat.opacity = b.shield_cd > 0 ? 0.32 : 1.0;
-        }
+        rig.lArm.pivot.rotation.y = -0.55 * bb;
+        rig.shieldMesh.position.set(
+          0.16 * (1.0 - bb) + (-0.08) * bb,
+          -0.36 * (1.0 - bb) + (-0.30) * bb,
+          0.16 * (1.0 - bb) + 0.28 * bb,
+        );
+        rig.shieldMesh.rotation.set(0, -Math.PI * 0.38 * (1.0 - bb), 0);
+        rig.shieldMat.opacity = (b.shield_cd > 0 && !isBlocking) ? 0.32 : 1.0;
       } else {
         rig.shieldMesh.visible = false;
         rig.lArm.pivot.rotation.y = 0;
       }
 
-      // Right arm sword / bow / crossbow swing animation
+      // Right arm animation: smooth swing, bow/crossbow aim, Golden Apple/Carrot eating, or streamlined glide
       if (rig.swingTimer > 0) {
-        rig.swingTimer = Math.max(0, rig.swingTimer - dt * 5.2);
+        rig.swingTimer = Math.max(0, rig.swingTimer - dt * 5.8);
         const s = Math.sin(rig.swingTimer * Math.PI);
-        rig.rArm.pivot.rotation.x = -0.35 - s * 1.45;
-        rig.rArm.pivot.rotation.y = s * 0.45;
+        rig.rArm.pivot.rotation.x = -0.32 - s * 1.42;
+        rig.rArm.pivot.rotation.y = s * 0.42;
+        rig.rArm.pivot.rotation.z = -0.08 * gb;
+      } else if (b.use_kind === 4) {
+        // Eating Golden Apple / Golden Carrot animation
+        rig.eatPhase += dt * 28.0;
+        rig.rArm.pivot.rotation.x = -1.18 + Math.sin(rig.eatPhase) * 0.14;
+        rig.rArm.pivot.rotation.y = 0.36;
+        rig.rArm.pivot.rotation.z = 0;
       } else if (b.use_kind === 2 || b.use_kind === 3 || b.xbow) {
         // Aiming bow / crossbow forward
         rig.rArm.pivot.rotation.x = -1.35 + (pitch * Math.PI / 180) * 0.7;
         rig.rArm.pivot.rotation.y = 0.08;
+        rig.rArm.pivot.rotation.z = 0;
       } else {
-        rig.rArm.pivot.rotation.x = -Math.sin(rig.walkPhase) * swingAmp * 0.65 - 0.15;
+        const rWalkX = -Math.sin(rig.walkPhase) * swingAmp * 0.65 - 0.14;
+        rig.rArm.pivot.rotation.x = rWalkX * (1.0 - gb) + 0.22 * gb;
         rig.rArm.pivot.rotation.y = 0;
+        rig.rArm.pivot.rotation.z = -0.18 * gb;
       }
 
       // Switch genuine Netherite vs Diamond armor texture per kit + red hurt flash
@@ -1451,47 +1592,112 @@ function animate() {
       rig.skinMat.color.setHex(hurtTint);
       rig.armorMat.color.setHex(b.hurt > 0 ? 0xff7070 : armorBase);
 
+      // Dynamic F3+B Hitbox & exact Eye Height (1.8m/1.62m standing, 1.5m/1.27m crouch, 0.6m/0.40m Elytra glide!)
+      const boxH = 1.8 * (1.0 - gb) * (1.0 - cb) + 1.5 * cb + 0.6 * gb;
+      const eyeH = 1.62 * (1.0 - gb) * (1.0 - cb) + 1.27 * cb + 0.40 * gb;
+      rig.hitbox.scale.y = boxH / 1.8;
+      rig.hitbox.position.y = boxH * 0.5;
+
       // Update Reach Ray orientation (exact Minecraft calculateViewVector)
       const rx = pitch * Math.PI / 180;
       const ry = -yaw * Math.PI / 180;
       const dir = new THREE.Vector3(Math.sin(ry) * Math.cos(rx), -Math.sin(rx), Math.cos(ry) * Math.cos(rx));
-      const eyeH = b.crouch ? 1.27 : 1.62;
       rig.reachRay.position.y = eyeH;
       const posAttr = rig.reachRay.geometry.attributes.position;
       posAttr.setXYZ(1, dir.x * 3.0, dir.y * 3.0, dir.z * 3.0);
       posAttr.needsUpdate = true;
 
       // Update Velocity Vector arrow
-      const vLen = Math.hypot(b.vx, b.vy, b.vz);
+      const vLen = Math.hypot(vx, vy, vz);
       if (rig.velArrow.visible && vLen > 0.01) {
-        rig.velArrow.setDirection(new THREE.Vector3(b.vx, b.vy, b.vz).normalize());
+        rig.velArrow.setDirection(new THREE.Vector3(vx, vy, vz).normalize());
         rig.velArrow.setLength(Math.min(3.5, vLen * 5.0));
+      }
+
+      interpStates[i].x = x;
+      interpStates[i].y = y;
+      interpStates[i].z = z;
+      interpStates[i].yaw = yaw;
+      interpStates[i].pitch = pitch;
+      interpStates[i].eyeH = eyeH;
+    }
+
+    // Smooth 60 FPS Projectile Interpolation (Arrows, Splash Potions, Wind Charges & Ender Pearls)
+    const projs = currFrame.proj || [];
+    for (let k = 0; k < projMeshes.length; k++) {
+      const pm = projMeshes[k];
+      pm.arrow.visible = false;
+      pm.pot.visible = false;
+      pm.windSp.visible = false;
+      pm.pearlSp.visible = false;
+      if (k < projs.length) {
+        const pr = projs[k];
+        // Extrapolate smoothly across the 50ms tick interval (back-anchored so projectiles never overshoot walls)
+        const dtTick = alpha - 0.5;
+        const px = pr.x + pr.vx * dtTick;
+        const py = Math.max(0.08, pr.y + pr.vy * dtTick);
+        const pz = pr.z + pr.vz * dtTick;
+        if (pr.kind === 1) {
+          pm.arrow.visible = true;
+          pm.arrow.position.set(px, py, pz);
+          pm.arrow.lookAt(px + pr.vx, py + pr.vy, pz + pr.vz);
+        } else if (pr.kind === 5 && projSprites.windTex) {
+          pm.windSp.visible = true;
+          pm.windSp.position.set(px, py, pz);
+          pm.windMat.rotation = nowSec * 9.0 + k;
+        } else if (pr.kind === 6 && projSprites.pearlTex) {
+          pm.pearlSp.visible = true;
+          pm.pearlSp.position.set(px, py, pz);
+        } else {
+          pm.pot.visible = true;
+          pm.pot.position.set(px, py, pz);
+          const col = pr.kind === 2 ? 0xf43f5e
+            : (pr.kind === 3 ? 0x38bdf8
+            : (pr.kind === 4 ? 0xf59e0b
+            : (pr.kind === 5 ? 0xe0f2fe : 0x0d9488)));
+          const sc = pr.kind === 5 ? 1.55 : (pr.kind === 6 ? 1.15 : 1.0);
+          pm.pot.scale.setScalar(sc);
+          pm.pot.material.color.setHex(col);
+        }
       }
     }
 
-    // Camera modes
+    // Framerate-independent Smooth Camera Modes (zero 20Hz jitter in Auto-Track & First-Person!)
     const p0r = rigs[0].root.position;
     const p1r = rigs[1].root.position;
     if (camMode === 'autotrack') {
       const mid = new THREE.Vector3().addVectors(p0r, p1r).multiplyScalar(0.5);
-      mid.y += 1.2;
-      const sep = Math.max(4.0, p0r.distanceTo(p1r));
-      const desired = new THREE.Vector3(mid.x + sep * 0.85, mid.y + 3.8 + sep * 0.28, mid.z + sep * 0.95);
-      camera.position.lerp(desired, 0.06);
-      camera.lookAt(mid);
+      const maxY = Math.max(p0r.y, p1r.y);
+      const vertSep = Math.abs(p0r.y - p1r.y);
+      // Shift look target higher when airborne so the top fighter stays below the HUD bar
+      mid.y = Math.max(1.2, mid.y + 1.3 + vertSep * 0.22);
+      const sep = Math.max(4.8, p0r.distanceTo(p1r) + vertSep * 0.85);
+      const desired = new THREE.Vector3(
+        mid.x + sep * 0.90,
+        Math.max(mid.y + 3.8 + sep * 0.26, maxY + 3.6),
+        mid.z + sep * 1.00,
+      );
+      const camDamp = damp(6.0);
+      if (!camLookInit) {
+        camLookTarget.copy(mid);
+        camLookInit = true;
+      } else {
+        camLookTarget.lerp(mid, damp(8.0));
+      }
+      camera.position.lerp(desired, camDamp);
+      camera.lookAt(camLookTarget);
     } else if (camMode === 'top') {
       const mid = new THREE.Vector3().addVectors(p0r, p1r).multiplyScalar(0.5);
-      camera.position.lerp(new THREE.Vector3(mid.x, 14.5, mid.z + 0.01), 0.1);
+      const maxY = Math.max(p0r.y, p1r.y);
+      camera.position.lerp(new THREE.Vector3(mid.x, Math.max(15.0, maxY + 12.0), mid.z + 0.01), damp(6.0));
       camera.lookAt(mid);
     } else if (camMode === 'fp0' || camMode === 'fp1') {
       const idx = camMode === 'fp0' ? 0 : 1;
-      const fp = currFrame.p[idx];
-      const rpos = rigs[idx].root.position;
-      const eyeY = rpos.y + (fp.crouch ? 1.27 : 1.62);
-      const rx = fp.pitch * Math.PI / 180;
-      const ry = -fp.yaw * Math.PI / 180;
+      const st = interpStates[idx];
+      const rx = st.pitch * Math.PI / 180;
+      const ry = -st.yaw * Math.PI / 180;
       const look = new THREE.Vector3(Math.sin(ry) * Math.cos(rx), -Math.sin(rx), Math.cos(ry) * Math.cos(rx));
-      camera.position.set(rpos.x + look.x * 0.28, eyeY, rpos.z + look.z * 0.28);
+      camera.position.set(st.x + look.x * 0.28, st.y + st.eyeH, st.z + look.z * 0.28);
       camera.lookAt(camera.position.clone().add(look));
     }
   }
