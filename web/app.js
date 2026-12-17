@@ -24,6 +24,14 @@ const DEFAULT_TEXTURES = {
   'blocks/wood_planks.png':        '/assets/textures/blocks/wood_planks.png',
   'blocks/meadow_turf.png':        '/assets/textures/blocks/meadow_turf.png',
   'blocks/arena_glass.png':        '/assets/textures/blocks/arena_glass.png',
+  'blocks/sea_lantern.png':        null,
+  'blocks/glowstone.png':          null,
+  'blocks/spruce_log.png':         null,
+  'blocks/gold_block.png':         null,
+  'blocks/obsidian.png':           null,
+  'blocks/dark_prismarine.png':    null,
+  'blocks/blackstone.png':         null,
+  'blocks/oak_leaves.png':         null,
   'skins/fighter_cobalt.png':      '/assets/textures/skins/fighter_cobalt.png',
   'skins/fighter_crimson.png':     '/assets/textures/skins/fighter_crimson.png',
   'skins/fighter_classic.png':     '/assets/textures/skins/fighter_classic.png',
@@ -55,22 +63,198 @@ const DEFAULT_TEXTURES = {
 };
 
 const ARENA_THEMES = {
-  stone:     { floor: 'blocks/polished_stone.png',    border: 'blocks/chiseled_stone.png', wall: 'blocks/stone_bricks.png',    pillar: 'blocks/chiseled_stone.png' },
-  deepslate: { floor: 'blocks/polished_deepslate.png',border: 'blocks/deepslate_tiles.png',wall: 'blocks/deepslate_tiles.png', pillar: 'blocks/polished_deepslate.png' },
-  quartz:    { floor: 'blocks/quartz_tile.png',       border: 'blocks/quartz_pillar.png',  wall: 'blocks/quartz_pillar.png',   pillar: 'blocks/quartz_pillar.png' },
-  meadow:    { floor: 'blocks/meadow_turf.png',       border: 'blocks/wood_planks.png',    wall: 'blocks/wood_planks.png',     pillar: 'blocks/chiseled_stone.png' },
+  stone: {
+    floor: 'blocks/polished_stone.png',
+    inlay: 'blocks/chiseled_stone.png',
+    border: 'blocks/stone_bricks.png',
+    wall: 'blocks/stone_bricks.png',
+    pillar: 'blocks/chiseled_stone.png',
+    trim: 'blocks/polished_deepslate.png',
+    lamp: 'blocks/sea_lantern.png',
+    lampColor: 0xbae6fd,
+    bannerA: 0x2563eb,
+    bannerB: 0xdc2626,
+    accentHex: 0x38bdf8,
+    hasTrees: true,
+    defaultTime: 'day',
+  },
+  deepslate: {
+    floor: 'blocks/polished_deepslate.png',
+    inlay: 'blocks/blackstone.png',
+    border: 'blocks/deepslate_tiles.png',
+    wall: 'blocks/blackstone.png',
+    pillar: 'blocks/obsidian.png',
+    trim: 'blocks/gold_block.png',
+    lamp: 'blocks/sea_lantern.png',
+    lampColor: 0x7dd3fc,
+    bannerA: 0x6366f1,
+    bannerB: 0xf43f5e,
+    accentHex: 0xa855f7,
+    hasTrees: false,
+    defaultTime: 'sunset',
+  },
+  quartz: {
+    floor: 'blocks/quartz_tile.png',
+    inlay: 'blocks/dark_prismarine.png',
+    border: 'blocks/quartz_pillar.png',
+    wall: 'blocks/quartz_pillar.png',
+    pillar: 'blocks/dark_prismarine.png',
+    trim: 'blocks/gold_block.png',
+    lamp: 'blocks/sea_lantern.png',
+    lampColor: 0x99f6e4,
+    bannerA: 0x0284c7,
+    bannerB: 0xe11d48,
+    accentHex: 0x2dd4bf,
+    hasTrees: true,
+    defaultTime: 'day',
+  },
+  meadow: {
+    floor: 'blocks/wood_planks.png',
+    inlay: 'blocks/chiseled_stone.png',
+    border: 'blocks/spruce_log.png',
+    wall: 'blocks/stone_bricks.png',
+    pillar: 'blocks/spruce_log.png',
+    trim: 'blocks/wood_planks.png',
+    lamp: 'blocks/glowstone.png',
+    lampColor: 0xfde68a,
+    bannerA: 0x0ea5e9,
+    bannerB: 0xea580c,
+    accentHex: 0xf59e0b,
+    hasTrees: true,
+    defaultTime: 'day',
+  },
+};
+
+const KIT_DEFAULT_THEME = {
+  sword: 'stone',
+  axe: 'meadow',
+  diapot: 'quartz',
+  mace: 'deepslate',
+  stun_showcase: 'deepslate',
 };
 
 const LIGHTING_PRESETS = {
-  day:    { bg: 0x7cb8ff, fog: 0x99ccff, sun: 0xfff8e7, sunInt: 1.45, hemiSky: 0x9ad0ff, hemiGnd: 0x4b5563, hemiInt: 0.75 },
-  sunset: { bg: 0x2c1b3d, fog: 0x5c3348, sun: 0xff9a52, sunInt: 1.55, hemiSky: 0xf4a261, hemiGnd: 0x262033, hemiInt: 0.65 },
-  night:  { bg: 0x0b1020, fog: 0x101830, sun: 0x89b4fa, sunInt: 0.95, hemiSky: 0x3b4d7a, hemiGnd: 0x111522, hemiInt: 0.60 },
+  day: {
+    bg: 0x7cb8ff, skyTop: 0x2563eb, skyMid: 0x74b9ff, skyHorizon: 0xdbeafe,
+    fog: 0xbcdcfb, sun: 0xfff8e7, sunInt: 1.55, hemiSky: 0xb8dcff, hemiGnd: 0x475569, hemiInt: 0.82,
+    sunPos: [0.55, 0.72, 0.42], sunColor: 0xfffbeb, cloudColor: 0xffffff, cloudOpacity: 0.88,
+  },
+  sunset: {
+    bg: 0x3b234d, skyTop: 0x262063, skyMid: 0x8b46c4, skyHorizon: 0xfb923c,
+    fog: 0x7c4564, sun: 0xffba75, sunInt: 1.85, hemiSky: 0xfed7aa, hemiGnd: 0x332b4d, hemiInt: 0.96,
+    sunPos: [-0.68, 0.34, -0.64], sunColor: 0xffedd5, cloudColor: 0xfed7aa, cloudOpacity: 0.84,
+  },
+  night: {
+    bg: 0x070d1f, skyTop: 0x020617, skyMid: 0x0f172a, skyHorizon: 0x1e293b,
+    fog: 0x0d1528, sun: 0x93c5fd, sunInt: 0.95, hemiSky: 0x3b5284, hemiGnd: 0x0f172a, hemiInt: 0.65,
+    sunPos: [0.48, 0.68, -0.55], sunColor: 0xe0f2fe, cloudColor: 0x334155, cloudOpacity: 0.65,
+  },
 };
 
 // Active texture URL table (updated live when a user uploads a .zip pack or .png skin)
 const activeTexUrls = { ...DEFAULT_TEXTURES };
 const texLoader = new THREE.TextureLoader();
 const sound = new SoundEngine();
+
+function makeProceduralBlockTexture(key, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  const rng = (i) => ((Math.sin(i * 127.1 + key.length * 31.7) * 43758.5453) % 1 + 1) % 1;
+
+  if (key === 'blocks/sea_lantern.png') {
+    ctx.fillStyle = '#a5d8dd';
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = '#e0fbfc';
+    ctx.fillRect(2, 2, 12, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(4, 4, 8, 8);
+    ctx.strokeStyle = '#5c9ead';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, 15, 15);
+  } else if (key === 'blocks/glowstone.png') {
+    ctx.fillStyle = '#b4742a';
+    ctx.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y += 2) {
+      for (let x = 0; x < 16; x += 2) {
+        const v = rng(x + y * 16);
+        ctx.fillStyle = v > 0.62 ? '#fff4b8' : (v > 0.32 ? '#f5b942' : '#8a5219');
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  } else if (key === 'blocks/spruce_log.png') {
+    for (let x = 0; x < 16; x++) {
+      for (let y = 0; y < 16; y++) {
+        const v = rng(x * 7 + Math.floor(y / 3));
+        ctx.fillStyle = v > 0.65 ? '#4a321e' : (v > 0.3 ? '#3b2615' : '#2c1c0f');
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  } else if (key === 'blocks/gold_block.png') {
+    ctx.fillStyle = '#f5c518';
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(1, 1, 14, 14);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(2, 2, 5, 5);
+    ctx.strokeStyle = '#b45309';
+    ctx.strokeRect(0.5, 0.5, 15, 15);
+  } else if (key === 'blocks/obsidian.png') {
+    ctx.fillStyle = '#120c1f';
+    ctx.fillRect(0, 0, 16, 16);
+    for (let i = 0; i < 42; i++) {
+      const x = Math.floor(rng(i * 3) * 15);
+      const y = Math.floor(rng(i * 5 + 1) * 15);
+      ctx.fillStyle = i % 3 === 0 ? '#3b1f5e' : '#1f1333';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  } else if (key === 'blocks/dark_prismarine.png') {
+    ctx.fillStyle = '#264d47';
+    ctx.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y += 2) {
+      for (let x = 0; x < 16; x += 2) {
+        ctx.fillStyle = ((x + y) % 4 === 0) ? '#346960' : '#1c3b36';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  } else if (key === 'blocks/blackstone.png') {
+    ctx.fillStyle = '#25222b';
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = '#18151d';
+    ctx.fillRect(0, 0, 16, 1);
+    ctx.fillRect(0, 8, 16, 1);
+    ctx.fillRect(7, 0, 1, 8);
+    ctx.fillRect(15, 8, 1, 8);
+    ctx.fillStyle = '#332f3d';
+    ctx.fillRect(1, 1, 5, 2);
+    ctx.fillRect(9, 9, 5, 2);
+  } else if (key === 'blocks/oak_leaves.png') {
+    ctx.fillStyle = '#2e6b27';
+    ctx.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y += 2) {
+      for (let x = 0; x < 16; x += 2) {
+        const v = rng(x * 13 + y * 5);
+        ctx.fillStyle = v > 0.65 ? '#4ea33b' : (v > 0.3 ? '#3b822d' : '#1f4d1a');
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  } else {
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 16, 16);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  return tex;
+}
 
 function loadPixelTexture(url, repeatX = 1, repeatY = 1) {
   const tex = texLoader.load(url);
@@ -84,6 +268,12 @@ function loadPixelTexture(url, repeatX = 1, repeatY = 1) {
     tex.repeat.set(repeatX, repeatY);
   }
   return tex;
+}
+
+function loadBlockTexture(key, repeatX = 1, repeatY = 1) {
+  const url = activeTexUrls[key];
+  if (url) return loadPixelTexture(url, repeatX, repeatY);
+  return makeProceduralBlockTexture(key, repeatX, repeatY);
 }
 
 /**
@@ -312,6 +502,7 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
     neth_axe:   null,
     mace:       null,
     wind_charge:null,
+    firework:   null,
     ender_pearl:null,
     gapple:     null,
     elytra_item:null,
@@ -524,94 +715,319 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 8.5, 13.5);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 800);
+camera.position.set(0, 14.0, 26.0);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(0, 1.2, 0);
+controls.target.set(0, 1.8, 0);
 
-const hemiLight = new THREE.HemisphereLight(0x9ad0ff, 0x4b5563, 0.75);
+const hemiLight = new THREE.HemisphereLight(0xb8dcff, 0x475569, 0.82);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff8e7, 1.45);
-sunLight.position.set(14, 24, 12);
+const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.48);
+rimLight.position.set(-45, 36, -40);
+scene.add(rimLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff8e7, 1.55);
+sunLight.position.set(45, 72, 35);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 60;
-const sc = 16;
+sunLight.shadow.camera.far = 260;
+const sc = 38;
 sunLight.shadow.camera.left = -sc;
 sunLight.shadow.camera.right = sc;
 sunLight.shadow.camera.top = sc;
 sunLight.shadow.camera.bottom = -sc;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.03;
 scene.add(sunLight);
 
+// Gradient Minecraft Sky Dome + Voxel Sun/Moon
+const skyUniforms = {
+  uTopColor:     { value: new THREE.Color(0x2563eb) },
+  uMidColor:     { value: new THREE.Color(0x74b9ff) },
+  uHorizonColor: { value: new THREE.Color(0xdbeafe) },
+};
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(580, 32, 20),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = clamp(normalize(vWorldPos).y, -0.1, 1.0);
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.30, h));
+        col = mix(col, uTopColor, smoothstep(0.25, 0.85, h));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  })
+);
+scene.add(skyDome);
+
+const sunMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(26, 26, 2),
+  new THREE.MeshBasicMaterial({ color: 0xfffbeb, fog: false })
+);
+scene.add(sunMesh);
+
+// Drifting Minecraft Voxel Clouds (InstancedMesh)
+const cloudGroup = new THREE.Group();
+scene.add(cloudGroup);
+const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.86, fog: true });
+const cloudGeo = new THREE.BoxGeometry(1, 1, 1);
+const cloudData = [];
+let cloudMesh = null;
+function rebuildClouds(cloudY = 66, spread = 240) {
+  cloudGroup.clear();
+  cloudData.length = 0;
+  const count = 42;
+  cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + (i % 5) * 0.37;
+    const rad = spread * (0.22 + ((i * 37) % 100) / 115);
+    const cx = Math.cos(ang) * rad;
+    const cz = Math.sin(ang) * rad;
+    const cy = cloudY + ((i % 3) - 1) * 4.5;
+    const sx = 12 + (i * 7) % 20;
+    const sz = 8 + (i * 11) % 14;
+    const sy = 2.6 + (i % 2) * 1.1;
+    cloudData.push({ cx, cy, cz, sx, sy, sz, speed: 0.55 + (i % 4) * 0.18, spread });
+    dummy.position.set(cx, cy, cz);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    cloudMesh.setMatrixAt(i, dummy.matrix);
+  }
+  cloudMesh.instanceMatrix.needsUpdate = true;
+  cloudGroup.add(cloudMesh);
+}
+rebuildClouds(66, 240);
+
+let currentLighting = 'day';
+let userLightingOverride = false;
+let currentArenaHalf = 30;
+let currentArenaHeight = 24;
+
+function updateFogForArena() {
+  const L = LIGHTING_PRESETS[currentLighting] || LIGHTING_PRESETS.day;
+  const near = Math.max(85, currentArenaHalf * 2.6);
+  const far  = Math.max(260, currentArenaHalf * 6.8);
+  scene.fog = new THREE.Fog(L.fog, near, far);
+}
+
 function applyLighting(presetKey) {
+  currentLighting = presetKey;
+  const selTimeEl = document.getElementById('sel-time');
+  if (selTimeEl && selTimeEl.value !== presetKey) selTimeEl.value = presetKey;
   const L = LIGHTING_PRESETS[presetKey] || LIGHTING_PRESETS.day;
   scene.background = new THREE.Color(L.bg);
-  scene.fog = new THREE.Fog(L.fog, 28, 85);
+  skyUniforms.uTopColor.value.setHex(L.skyTop);
+  skyUniforms.uMidColor.value.setHex(L.skyMid);
+  skyUniforms.uHorizonColor.value.setHex(L.skyHorizon);
+  updateFogForArena();
   sunLight.color.setHex(L.sun);
   sunLight.intensity = L.sunInt;
+  const sDist = Math.max(85, currentArenaHalf * 1.9);
+  sunLight.position.set(L.sunPos[0] * sDist, Math.max(48, L.sunPos[1] * sDist), L.sunPos[2] * sDist);
+  sunMesh.position.set(L.sunPos[0] * 420, Math.max(95, L.sunPos[1] * 420), L.sunPos[2] * 420);
+  sunMesh.lookAt(0, 0, 0);
+  sunMesh.material.color.setHex(L.sunColor);
   hemiLight.color.setHex(L.hemiSky);
   hemiLight.groundColor.setHex(L.hemiGnd);
   hemiLight.intensity = L.hemiInt;
+  cloudMat.color.setHex(L.cloudColor);
+  cloudMat.opacity = L.cloudOpacity;
 }
 applyLighting('day');
 
-// Build Voxel Arena (24x24 floor, solid 2-block wall + translucent glass barrier + corner pillars)
+// ============================================================================
+// Pro Kit-Adaptive Minecraft Tournament Stadium Builder (InstancedMesh)
+// ============================================================================
 const arenaGroup = new THREE.Group();
 scene.add(arenaGroup);
 
 const arenaMats = {
-  floor:  new THREE.MeshLambertMaterial(),
-  border: new THREE.MeshLambertMaterial(),
-  wall:   new THREE.MeshLambertMaterial(),
-  pillar: new THREE.MeshLambertMaterial(),
-  glass:  new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.45, depthWrite: false }),
+  floor:    new THREE.MeshLambertMaterial(),
+  inlay:    new THREE.MeshLambertMaterial(),
+  medallion:new THREE.MeshLambertMaterial(),
+  trackH:   new THREE.MeshLambertMaterial(),
+  trackV:   new THREE.MeshLambertMaterial(),
+  border:   new THREE.MeshLambertMaterial(),
+  wall:     new THREE.MeshLambertMaterial(),
+  wall2:    new THREE.MeshLambertMaterial(),
+  pillar:   new THREE.MeshLambertMaterial(),
+  trim:     new THREE.MeshLambertMaterial(),
+  lamp:     new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  glass:    new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.22, depthWrite: false }),
+  leaves:   new THREE.MeshLambertMaterial({ color: 0x90d97b }),
+  log:      new THREE.MeshLambertMaterial(),
+  meadow:   new THREE.MeshLambertMaterial(),
+  bannerA:  new THREE.MeshLambertMaterial({ color: 0x2563eb, side: THREE.DoubleSide }),
+  bannerB:  new THREE.MeshLambertMaterial({ color: 0xdc2626, side: THREE.DoubleSide }),
 };
 
-let currentTheme = 'stone';
-let currentArenaHalf = 12;
+let currentKit = 'sword';
+let currentThemeMode = 'auto'; // 'auto' | 'stone' | 'deepslate' | 'quartz' | 'meadow'
+function resolveActiveTheme() {
+  if (currentThemeMode !== 'auto' && ARENA_THEMES[currentThemeMode]) return currentThemeMode;
+  return KIT_DEFAULT_THEME[currentKit] || 'stone';
+}
+
 function refreshArenaTextures() {
-  const th = ARENA_THEMES[currentTheme] || ARENA_THEMES.stone;
+  const tKey = resolveActiveTheme();
+  const th = ARENA_THEMES[tKey] || ARENA_THEMES.stone;
   const span = Math.max(2, Math.round(currentArenaHalf * 2));
-  arenaMats.floor.map  = loadPixelTexture(activeTexUrls[th.floor], span, span);
-  arenaMats.border.map = loadPixelTexture(activeTexUrls[th.border], span, 1);
-  arenaMats.wall.map   = loadPixelTexture(activeTexUrls[th.wall], span, 2);
-  arenaMats.pillar.map = loadPixelTexture(activeTexUrls[th.pillar], 1, 6);
-  arenaMats.glass.map  = loadPixelTexture(activeTexUrls['blocks/arena_glass.png'], span, 4);
+  const isMaceScale = (currentArenaHalf >= 40 || currentArenaHeight >= 60);
+  const medSpan = isMaceScale ? 24 : 14;
+  arenaMats.floor.map     = loadBlockTexture(th.floor, span, span);
+  arenaMats.inlay.map     = loadBlockTexture(th.inlay, 1, 1);
+  arenaMats.medallion.map = loadBlockTexture(th.inlay, medSpan, medSpan);
+  arenaMats.trackH.map    = loadBlockTexture(th.inlay, span, 2);
+  arenaMats.trackV.map    = loadBlockTexture(th.inlay, 2, span);
+  arenaMats.border.map    = loadBlockTexture(th.border, span, 1);
+  arenaMats.wall.map      = loadBlockTexture(th.wall, 1, 1);
+  arenaMats.wall2.map     = loadBlockTexture(th.wall, span, isMaceScale ? 4 : 3);
+  arenaMats.pillar.map    = loadBlockTexture(th.pillar, 1, 1);
+  arenaMats.trim.map      = loadBlockTexture(th.trim, 1, 1);
+  arenaMats.lamp.map      = loadBlockTexture(th.lamp, 1, 1);
+  arenaMats.lamp.color.setHex(th.lampColor || 0xffffff);
+  arenaMats.glass.map     = loadBlockTexture('blocks/arena_glass.png', span, isMaceScale ? 6 : 4);
+  arenaMats.leaves.map    = loadBlockTexture('blocks/oak_leaves.png', 1, 1);
+  arenaMats.log.map       = loadBlockTexture('blocks/spruce_log.png', 1, 1);
+  arenaMats.meadow.map    = loadBlockTexture('blocks/meadow_turf.png', Math.round(span * 1.4), Math.round(span * 1.4));
+  arenaMats.bannerA.color.setHex(th.bannerA || 0x2563eb);
+  arenaMats.bannerB.color.setHex(th.bannerB || 0xdc2626);
   Object.values(arenaMats).forEach((m) => (m.needsUpdate = true));
 }
 
-function buildArena(halfX = 12, halfZ = 12) {
+function buildArena(halfX = 30, halfZ = 30, arenaHeight = 24) {
   currentArenaHalf = halfX;
-  const scDyn = halfX + 4;
+  currentArenaHeight = arenaHeight;
+  const tKey = resolveActiveTheme();
+  const th = ARENA_THEMES[tKey] || ARENA_THEMES.stone;
+  if (!userLightingOverride && th.defaultTime && currentLighting !== th.defaultTime) {
+    applyLighting(th.defaultTime);
+  } else {
+    updateFogForArena();
+  }
+
+  // Fit shadow frustum cleanly to playable stadium
+  const scDyn = Math.min(halfX + 10, 72);
   sunLight.shadow.camera.left = -scDyn;
   sunLight.shadow.camera.right = scDyn;
   sunLight.shadow.camera.top = scDyn;
   sunLight.shadow.camera.bottom = -scDyn;
+  sunLight.shadow.camera.far = Math.max(240, arenaHeight * 2.5);
   sunLight.shadow.camera.updateProjectionMatrix();
+
   arenaGroup.clear();
   const W = halfX * 2;
   const D = halfZ * 2;
+  const isMaceScale = (halfX >= 40 || arenaHeight >= 60);
 
-  // Main Floor (y = 0)
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 1, D), arenaMats.floor);
-  floor.position.set(0, -0.5, 0);
+  // Batch helper for crisp, zero-draw-call-bloat voxel placement
+  const buckets = new Map();
+  const addBox = (mat, x, y, z, sx = 1, sy = 1, sz = 1, castShadow = true) => {
+    let arr = buckets.get(mat);
+    if (!arr) { arr = []; buckets.set(mat, arr); }
+    arr.push({ x, y, z, sx, sy, sz, castShadow });
+  };
+  const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+
+  // 1. Main Playable Floor (exact y = 0.0 top surface)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 1.5, D), arenaMats.floor);
+  floor.position.set(0, -0.75, 0);
   floor.receiveShadow = true;
   arenaGroup.add(floor);
 
-  // Subtle center combat ring marker
-  const cRingGeo = new THREE.RingGeometry(2.95, 3.05, 48);
-  cRingGeo.rotateX(-Math.PI / 2);
-  const cRing = new THREE.Mesh(cRingGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22 }));
-  cRing.position.y = 0.01;
+  // Outer Scenic Foundation Courtyard / Stadium Apron (below y = -0.35 so playable arena sits proudly elevated)
+  const apronSpan = W + (isMaceScale ? 72 : 44);
+  const apron = new THREE.Mesh(
+    new THREE.BoxGeometry(apronSpan, 2.0, apronSpan),
+    isMaceScale ? arenaMats.inlay : arenaMats.meadow
+  );
+  apron.position.set(0, -1.65, 0);
+  apron.receiveShadow = true;
+  arenaGroup.add(apron);
+
+  // 2. Architectural Floor Inlays (strictly flush y = 0.004..0.012 — 1:1 crisp block texels!)
+  const borderW = 2.0;
+  const addFlat = (mat, x, z, w, d, y = 0.005) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    arenaGroup.add(m);
+  };
+  // Perimeter Track around playable floor
+  addFlat(arenaMats.trackH, 0, -halfZ + borderW * 0.5, W, borderW, 0.004);
+  addFlat(arenaMats.trackH, 0,  halfZ - borderW * 0.5, W, borderW, 0.004);
+  addFlat(arenaMats.trackV, -halfX + borderW * 0.5, 0, borderW, D - borderW * 2, 0.004);
+  addFlat(arenaMats.trackV,  halfX - borderW * 0.5, 0, borderW, D - borderW * 2, 0.004);
+
+  // Center Duel Medallion + Cardinal Cross Lanes (1:1 crisp block-tiled texture!)
+  const medR = isMaceScale ? 12 : 7;
+  const medMesh = new THREE.Mesh(new THREE.CircleGeometry(medR, 8), arenaMats.medallion);
+  medMesh.rotation.x = -Math.PI / 2;
+  medMesh.rotation.z = Math.PI / 8;
+  medMesh.position.y = 0.005;
+  medMesh.receiveShadow = true;
+  arenaGroup.add(medMesh);
+
+  // Crisp glowing team spawn accent strips & 3-block reach ring
+  const ringMat = new THREE.MeshBasicMaterial({ color: th.accentHex || 0x38bdf8, transparent: true, opacity: 0.45 });
+  const cRing = new THREE.Mesh(new THREE.RingGeometry(2.92, 3.08, 48), ringMat);
+  cRing.rotation.x = -Math.PI / 2;
+  cRing.position.y = 0.012;
   arenaGroup.add(cRing);
 
-  // 4 Outer Solid Walls (height 2 blocks) + Glass Barrier above (height 4 blocks)
+  const outerRing = new THREE.Mesh(new THREE.RingGeometry(medR - 0.14, medR + 0.14, 8), ringMat);
+  outerRing.rotation.x = -Math.PI / 2;
+  outerRing.rotation.z = Math.PI / 8;
+  outerRing.position.y = 0.011;
+  arenaGroup.add(outerRing);
+
+  // Team spawn lane markers (-X Cobalt, +X Crimson)
+  const spawnOffset = isMaceScale ? 14 : 7;
+  const laneLen = Math.max(4, halfX - medR - 3);
+  addFlat(arenaMats.bannerA, -(medR + laneLen * 0.5), 0, laneLen, 0.45, 0.009);
+  addFlat(arenaMats.bannerB, +(medR + laneLen * 0.5), 0, laneLen, 0.45, 0.009);
+  addFlat(arenaMats.bannerA, -spawnOffset, 0, 1.4, 1.4, 0.010);
+  addFlat(arenaMats.bannerB, +spawnOffset, 0, 1.4, 1.4, 0.010);
+
+  // Recessed Glowing Floor Lamps along perimeter every 10 blocks
+  const lampStep = isMaceScale ? 12 : 10;
+  for (let p = -halfX + 6; p <= halfX - 6; p += lampStep) {
+    addFlat(arenaMats.lamp, p, -halfZ + 0.75, 0.9, 0.9, 0.010);
+    addFlat(arenaMats.lamp, p,  halfZ - 0.75, 0.9, 0.9, 0.010);
+    addFlat(arenaMats.lamp, -halfX + 0.75, p, 0.9, 0.9, 0.010);
+    addFlat(arenaMats.lamp,  halfX - 0.75, p, 0.9, 0.9, 0.010);
+  }
+  // 4 Center medallion lamps
+  for (const [lx, lz] of [[medR * 0.65, 0], [-medR * 0.65, 0], [0, medR * 0.65], [0, -medR * 0.65]]) {
+    addFlat(arenaMats.lamp, lx, lz, 0.95, 0.95, 0.010);
+  }
+
+  // 3. Multi-Layered Outer Perimeter Walls (strictly outside ±halfX, ±halfZ!)
+  const wallH = isMaceScale ? 4 : 3;
   const wallSpecs = [
     { x: 0, z: -halfZ - 0.5, w: W + 2, d: 1 },
     { x: 0, z:  halfZ + 0.5, w: W + 2, d: 1 },
@@ -619,36 +1035,170 @@ function buildArena(halfX = 12, halfZ = 12) {
     { x:  halfX + 0.5, z: 0, w: 1, d: D },
   ];
   for (const ws of wallSpecs) {
-    const low = new THREE.Mesh(new THREE.BoxGeometry(ws.w, 2, ws.d), arenaMats.wall);
-    low.position.set(ws.x, 1, ws.z);
+    const low = new THREE.Mesh(new THREE.BoxGeometry(ws.w, wallH, ws.d), arenaMats.wall2);
+    low.position.set(ws.x, wallH * 0.5, ws.z);
     low.castShadow = true;
     low.receiveShadow = true;
     arenaGroup.add(low);
 
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(ws.w, 4, ws.d), arenaMats.glass);
-    glass.position.set(ws.x, 4, ws.z);
+    // Translucent barrier glass above wall + top trim rail
+    const glassH = isMaceScale ? 6 : 4;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(ws.w, glassH, ws.d * 0.35), arenaMats.glass);
+    glass.position.set(ws.x, wallH + glassH * 0.5, ws.z);
     arenaGroup.add(glass);
+
+    addBox(arenaMats.trim, ws.x, wallH + glassH + 0.2, ws.z, ws.w, 0.35, ws.d * 0.5, false);
   }
 
-  // Corner & Midpoint Decorative Pillars
-  const pillarCoords = [
-    [-halfX - 0.5, -halfZ - 0.5],
-    [ halfX + 0.5, -halfZ - 0.5],
-    [-halfX - 0.5,  halfZ + 0.5],
-    [ halfX + 0.5,  halfZ + 0.5],
-    [0, -halfZ - 0.5], [0, halfZ + 0.5],
-    [-halfX - 0.5, 0], [halfX + 0.5, 0],
-  ];
-  for (const [px, pz] of pillarCoords) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.15, 6.4, 1.15), arenaMats.pillar);
-    pil.position.set(px, 3.2, pz);
-    pil.castShadow = true;
-    pil.receiveShadow = true;
-    arenaGroup.add(pil);
+  // Crenellations, Recessed Wall Pilasters & Glowing Wall Lanterns every 6 blocks!
+  const pilStep = isMaceScale ? 10 : 6;
+  for (let i = -halfX + pilStep; i <= halfX - pilStep; i += pilStep) {
+    if (Math.abs(i) < 4) continue; // Leave room for grand midpoint archways
+    for (const side of [-1, 1]) {
+      // North/South pilasters + merlons + glowing wall lamp
+      addBox(arenaMats.pillar, i, wallH * 0.5 + 0.4, side * (halfZ + 0.65), 1.3, wallH + 0.8, 1.3);
+      addBox(arenaMats.trim,   i, wallH + 1.0,       side * (halfZ + 0.65), 1.5, 0.45, 1.5);
+      addBox(arenaMats.lamp,   i, wallH - 0.6,       side * (halfZ + 0.15), 0.7, 0.7, 0.35, false);
+      // East/West pilasters + merlons + glowing wall lamp
+      addBox(arenaMats.pillar, side * (halfX + 0.65), wallH * 0.5 + 0.4, i, 1.3, wallH + 0.8, 1.3);
+      addBox(arenaMats.trim,   side * (halfX + 0.65), wallH + 1.0,       i, 1.5, 0.45, 1.5);
+      addBox(arenaMats.lamp,   side * (halfX + 0.15), wallH - 0.6,       i, 0.35, 0.7, 0.7, false);
+    }
   }
+
+  // 4. Grand Mid-Wall Entry Archways (N / S / E / W) + Team Banners!
+  const archH = isMaceScale ? 12 : 9;
+  const archSpan = isMaceScale ? 9 : 6;
+  const archSides = [
+    { x: 0, z: -halfZ - 1.2, rot: 0, ban: arenaMats.bannerA },
+    { x: 0, z:  halfZ + 1.2, rot: 0, ban: arenaMats.bannerB },
+    { x: -halfX - 1.2, z: 0, rot: 1, ban: arenaMats.bannerA },
+    { x:  halfX + 1.2, z: 0, rot: 1, ban: arenaMats.bannerB },
+  ];
+  for (const a of archSides) {
+    for (const s of [-1, 1]) {
+      const ox = a.rot ? 0 : s * (archSpan * 0.5);
+      const oz = a.rot ? s * (archSpan * 0.5) : 0;
+      addBox(arenaMats.pillar, a.x + ox, archH * 0.5, a.z + oz, 2.0, archH, 2.0);
+      addBox(arenaMats.trim,   a.x + ox, archH + 0.5, a.z + oz, 2.4, 0.8, 2.4);
+      addBox(arenaMats.lamp,   a.x + ox, archH + 1.3, a.z + oz, 1.2, 0.9, 1.2, false);
+    }
+    // Overhead Arch Lintel & Crown
+    addBox(arenaMats.wall, a.x, archH - 0.6, a.z, a.rot ? 2.2 : archSpan + 2.4, 1.8, a.rot ? archSpan + 2.4 : 2.2);
+    addBox(arenaMats.trim, a.x, archH + 0.6, a.z, a.rot ? 2.6 : archSpan + 0.8, 0.7, a.rot ? archSpan + 0.8 : 2.6);
+    addBox(arenaMats.lamp, a.x, archH - 0.6, a.z + (a.rot ? 0 : (a.z < 0 ? 1.15 : -1.15)), a.rot ? 2.4 : 2.2, 0.9, a.rot ? 2.2 : 0.4, false);
+
+    // Hanging Tournament Banners inside Archway
+    const banGeo = new THREE.PlaneGeometry(1.4, 3.8);
+    const ban = new THREE.Mesh(banGeo, a.ban);
+    ban.position.set(
+      a.x + (a.rot ? (a.x < 0 ? 1.05 : -1.05) : 0),
+      archH - 3.2,
+      a.z + (a.rot ? 0 : (a.z < 0 ? 1.05 : -1.05))
+    );
+    if (a.rot) ban.rotation.y = Math.PI * 0.5;
+    arenaGroup.add(ban);
+  }
+
+  // 5. 4 Grand Corner Towers (OR Colossal 120-Block Sky Spires for ElyMace!)
+  const cornerSigns = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  const towerH = isMaceScale ? Math.min(arenaHeight, 120) : 14;
+  for (let ci = 0; ci < 4; ci++) {
+    const [sx, sz] = cornerSigns[ci];
+    const cx = sx * (halfX + 1.8);
+    const cz = sz * (halfZ + 1.8);
+    const banMat = (sx < 0) ? arenaMats.bannerA : arenaMats.bannerB;
+
+    // Stepped Plinth + Tower Shaft
+    addBox(arenaMats.inlay,  cx, 1.5,            cz, 4.6, 3.0, 4.6);
+    addBox(arenaMats.pillar, cx, towerH * 0.5,   cz, 3.2, towerH, 3.2);
+    addBox(arenaMats.trim,   cx, towerH + 0.6,   cz, 4.2, 1.0, 4.2);
+    addBox(arenaMats.lamp,   cx, towerH + 1.8,   cz, 2.4, 1.6, 2.4, false);
+    addBox(arenaMats.trim,   cx, towerH + 3.0,   cz, 3.2, 0.8, 3.2);
+    addBox(arenaMats.pillar, cx, towerH + 4.4,   cz, 1.2, 2.2, 1.2);
+
+    // ElyMace Sky-Colosseum: Glowing Altitude Rings every 20 blocks up to Y=120!
+    if (isMaceScale) {
+      for (let alt = 20; alt < towerH; alt += 20) {
+        addBox(arenaMats.trim, cx, alt,       cz, 4.4, 1.0, 4.4);
+        addBox(arenaMats.lamp, cx, alt + 1.1, cz, 3.8, 0.9, 3.8, false);
+      }
+      // Diagonal floating sky-bridge buttress arches high in the sky
+      const midX = sx * (halfX + 8.5);
+      const midZ = sz * (halfZ + 8.5);
+      addBox(arenaMats.inlay,  midX, 34, midZ, 6.0, 2.5, 6.0);
+      addBox(arenaMats.pillar, midX, 31, midZ, 3.5, 4.0, 3.5);
+      addBox(arenaMats.lamp,   midX, 36, midZ, 2.0, 1.5, 2.0, false);
+    } else {
+      // Corner Banner hanging on inward face of tower
+      const cBan = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4.5), banMat);
+      cBan.position.set(cx - sx * 1.66, 9.5, cz - sz * 0.0);
+      cBan.rotation.y = Math.PI * 0.5;
+      arenaGroup.add(cBan);
+    }
+  }
+
+  // 6. Outer Stepped Spectator Colosseum Seating Tiers (3 tiers behind all 4 walls!)
+  const tiers = [
+    { off: 3.5, h: 2.0, w: 3.0, mat: arenaMats.inlay },
+    { off: 6.5, h: 4.0, w: 3.2, mat: arenaMats.wall },
+    { off: 9.8, h: 6.2, w: 3.6, mat: arenaMats.inlay },
+  ];
+  for (const tr of tiers) {
+    const spanT = W + tr.off * 2 + tr.w;
+    addBox(tr.mat, 0, tr.h * 0.5, -(halfZ + tr.off), spanT, tr.h, tr.w, false);
+    addBox(tr.mat, 0, tr.h * 0.5,  (halfZ + tr.off), spanT, tr.h, tr.w, false);
+    addBox(tr.mat, -(halfX + tr.off), tr.h * 0.5, 0, tr.w, tr.h, W + tr.off * 2 - tr.w, false);
+    addBox(tr.mat,  (halfX + tr.off), tr.h * 0.5, 0, tr.w, tr.h, W + tr.off * 2 - tr.w, false);
+  }
+
+  // Outer Stadium Colonnade Lamps & Decorative Voxel Trees anchored solidly ON the 3rd seating tier!
+  const outerOff = halfX + 9.8;
+  const treeStep = isMaceScale ? 22 : 14;
+  for (let p = -halfX + 6; p <= halfX - 6; p += treeStep) {
+    for (const side of [-1, 1]) {
+      const coords = [
+        [p, side * outerOff],
+        [side * outerOff, p],
+      ];
+      for (const [tx, tz] of coords) {
+        if (th.hasTrees) {
+          // Stylized Minecraft Voxel Tree firmly rooted into the 3rd terrace
+          addBox(arenaMats.log,    tx, 8.0,  tz, 1.2, 4.4, 1.2, false);
+          addBox(arenaMats.leaves, tx, 10.6, tz, 4.2, 2.2, 4.2, false);
+          addBox(arenaMats.leaves, tx, 12.3, tz, 2.6, 1.5, 2.6, false);
+        } else {
+          // Obsidian & Sea Lantern Obelisk rooted directly into the 3rd terrace
+          addBox(arenaMats.trim,   tx, 6.4,  tz, 2.2, 0.8, 2.2, false);
+          addBox(arenaMats.pillar, tx, 9.0,  tz, 1.6, 5.2, 1.6, false);
+          addBox(arenaMats.lamp,   tx, 12.1, tz, 1.2, 1.2, 1.2, false);
+        }
+      }
+    }
+  }
+
+  // Flush all batched boxes into InstancedMeshes (ultra-fast single draw call per material!)
+  const dummy = new THREE.Object3D();
+  for (const [mat, list] of buckets.entries()) {
+    const im = new THREE.InstancedMesh(unitGeo, mat, list.length);
+    im.castShadow = list.some((b) => b.castShadow);
+    im.receiveShadow = true;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.scale.set(b.sx, b.sy, b.sz);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    arenaGroup.add(im);
+  }
+
+  // Position cloud deck cleanly above arena ceiling
+  rebuildClouds(isMaceScale ? Math.max(arenaHeight + 16, 136) : 56, isMaceScale ? 320 : 190);
   refreshArenaTextures();
 }
-buildArena(12, 12);
+buildArena(30, 30, 24);
 
 // Create Player 1 (Cobalt) & Player 2 (Crimson)
 const rigs = [
@@ -833,6 +1383,7 @@ function refreshCharacterMaterials() {
     neth_axe:   optTex('items/netherite_axe.png'),
     mace:       optTex('items/mace.png'),
     wind_charge:optTex('items/wind_charge.png'),
+    firework:   optTex('items/firework_rocket.png'),
     ender_pearl:optTex('items/ender_pearl.png'),
     gapple:     optTex('items/golden_apple.png'),
     elytra_item:optTex('items/elytra_item.png'),
@@ -851,7 +1402,7 @@ function refreshCharacterMaterials() {
     r.diamondArmorTex = diaArmorTex;
     r.netheriteArmorTex = nethArmorTex;
     r.activeArmorKit = '';
-    r.armorMat.map = (currentKit === 'mace' && nethArmorTex) ? nethArmorTex : diaArmorTex;
+    r.armorMat.map = ((currentKit === 'mace' || currentKit === 'stun_showcase') && nethArmorTex) ? nethArmorTex : diaArmorTex;
     Object.assign(r.itemTexCache, itemMaps);
     r.activeItemKey = '';
     r.swordMat.map = r.itemTexCache.sword;
@@ -978,7 +1529,6 @@ document.getElementById('btn-pack-reset').addEventListener('click', () => {
 const selKit = document.getElementById('sel-kit');
 const selP0  = document.getElementById('sel-p0');
 const selP1  = document.getElementById('sel-p1');
-let currentKit = 'sword';
 let isPaused = false;
 let currentSpeed = 1.0;
 let camMode = 'autotrack';
@@ -1055,6 +1605,10 @@ setInterval(pollStatus, 4000);
 
 selKit.addEventListener('change', () => {
   currentKit = selKit.value;
+  userLightingOverride = false;
+  const kitHalf = (currentKit === 'mace') ? 60 : (currentKit === 'stun_showcase' ? 32 : 30);
+  const kitH    = (currentKit === 'mace') ? 120 : (currentKit === 'stun_showcase' ? 64 : 24);
+  buildArena(kitHalf, kitHalf, kitH);
   postControl({ kit: currentKit });
 });
 selP0.addEventListener('change', () => postControl({ p0_mode: selP0.value }));
@@ -1089,10 +1643,13 @@ document.getElementById('sel-cam').addEventListener('change', (e) => {
   elCross.style.display = (camMode === 'fp0' || camMode === 'fp1') ? 'block' : 'none';
 });
 document.getElementById('sel-theme').addEventListener('change', (e) => {
-  currentTheme = e.target.value;
-  refreshArenaTextures();
+  currentThemeMode = e.target.value;
+  buildArena(currentArenaHalf, currentArenaHalf, currentArenaHeight);
 });
-document.getElementById('sel-time').addEventListener('change', (e) => applyLighting(e.target.value));
+document.getElementById('sel-time').addEventListener('change', (e) => {
+  userLightingOverride = true;
+  applyLighting(e.target.value);
+});
 
 document.getElementById('chk-armor').addEventListener('change', (e) => {
   for (const r of rigs) r.armorMeshes.forEach((m) => (m.visible = e.target.checked));
@@ -1125,12 +1682,16 @@ es.onmessage = (evt) => {
   lastFrameTime = performance.now();
 
   const kit = frame.kit || 'sword';
+  const kitChanged = (kit !== currentKit);
   currentKit = kit;
   if (selKit.value !== kit) selKit.value = kit;
-  if (frame.arena && Math.abs(frame.arena[0] - currentArenaHalf) > 0.5) {
-    buildArena(frame.arena[0], frame.arena[1]);
+  const fHalf = frame.arena ? frame.arena[0] : currentArenaHalf;
+  const fHeight = (frame.arena && frame.arena[2]) ? frame.arena[2] : currentArenaHeight;
+  if (kitChanged || Math.abs(fHalf - currentArenaHalf) > 0.5 || Math.abs(fHeight - currentArenaHeight) > 0.5) {
+    buildArena(fHalf, frame.arena ? frame.arena[1] : fHalf, fHeight);
   }
 
+  const isMaceKit = (kit === 'mace' || kit === 'stun_showcase');
   // Trigger combat SFX, swing animation, and particles on events
   for (let i = 0; i < 2; i++) {
     const p = frame.p[i];
@@ -1145,7 +1706,7 @@ es.onmessage = (evt) => {
       if (kit === 'axe' && (p.slot === 2 || p.slot === 3)) {
         sound.play('bow');
       } else if (!(f & FLAG_LANDED_HIT)) {
-        if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || kit === 'mace') && p.slot === 1) {
+        if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || isMaceKit) && p.slot === 1) {
           sound.play('shield_break');
         } else if (!(f & FLAG_BLOCKED_IFRAMES)) {
           sound.play('weak');
@@ -1154,29 +1715,37 @@ es.onmessage = (evt) => {
         }
       }
     }
-    if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || kit === 'mace') && !(f & FLAG_SWUNG) && p.blocking) {
+    if ((f & FLAG_SPECIAL_EVENT) && (kit === 'axe' || isMaceKit) && !(f & FLAG_SWUNG) && p.blocking) {
       sound.play('shield_block');
     }
     if ((f & FLAG_SPECIAL_EVENT) && kit === 'diapot') {
       sound.play('potion');
       spawnParticles(p.x, p.y, p.z, false, true);
     }
-    if (kit === 'mace') {
+    if (isMaceKit) {
       const prevP = prevFrame ? prevFrame.p[i] : null;
       const poppedTotem = prevP && (p.totems < prevP.totems) && (frame.tick > 1);
+      const ignitedFirework = (kit === 'stun_showcase') && (p.fw > 0) && (!prevP || prevP.fw <= 0);
       if (poppedTotem) {
         sound.play('totem');
         spawnParticles(p.x, p.y + 0.6, p.z, true, true);
-      } else if ((f & FLAG_SPECIAL_EVENT) && !(f & FLAG_LANDED_HIT) && !p.blocking && !(f & FLAG_SWUNG)) {
+      } else if (ignitedFirework) {
+        sound.play('firework');
+        spawnParticles(p.x, p.y + 0.3, p.z, false, true);
+      } else if ((f & FLAG_SPECIAL_EVENT) && !(f & FLAG_LANDED_HIT) && !p.blocking && !(f & FLAG_SWUNG) && kit === 'mace') {
         // Wind Charge blast impulse on player
         sound.play('wind_charge');
         spawnParticles(p.x, p.y, p.z, false, true);
+      }
+      if ((p.fw || 0) > 0 && (frame.tick % 2 === 0)) {
+        // Sparkling rocket exhaust trail behind gliding player
+        spawnParticles(p.x - p.vx * 0.35, Math.max(0.2, p.y + 0.3 - p.vy * 0.35), p.z - p.vz * 0.35, false, true);
       }
     }
     if (f & FLAG_LANDED_HIT) {
       const isCrit = (f & FLAG_WAS_CRIT) !== 0;
       const isSkb  = (f & FLAG_WAS_SPRINT_KB) !== 0;
-      const isMaceSmash = (kit === 'mace') && isCrit && ((f & FLAG_SPECIAL_EVENT) !== 0);
+      const isMaceSmash = isMaceKit && isCrit && ((f & FLAG_SPECIAL_EVENT) !== 0);
       if (isMaceSmash) {
         sound.play('mace_smash');
         spawnParticles(opp.x, opp.y + 0.5, opp.z, true, true);
@@ -1234,6 +1803,16 @@ es.onmessage = (evt) => {
       const wc = `<span class="kit-pill">💨 ${p.wind_charges}</span>`;
       const gp = `<span class="kit-pill">🍎 ${p.food_items}</span>`;
       return `${el}${tot}${wc}${gp}`;
+    }
+    if (kit === 'stun_showcase') {
+      const el = p.elytra ? `<span class="kit-pill buff-spd">🪽 ${p.gliding ? 'FLY' : 'ELY'}</span>` : `<span class="kit-pill">🛡 CHEST</span>`;
+      const fw = (p.fw || 0) > 0
+        ? `<span class="kit-pill buff-str">🚀 ${(p.fw / 20).toFixed(1)}s</span>`
+        : (p.wind_charges > 0 ? `<span class="kit-pill">🚀 ${p.wind_charges}</span>` : '');
+      const sh = p.shield_cd > 0
+        ? `<span class="kit-pill shield-cd">🛡 ${(p.shield_cd / 20).toFixed(2)}s</span>`
+        : (p.blocking ? `<span class="kit-pill shield-ok">🛡 BLOCK</span>` : '');
+      return `${el}${fw}${sh}`;
     }
     return '';
   };
@@ -1417,7 +1996,8 @@ function animate() {
       rig.head.pivot.rotation.y = (-headYawRel * Math.PI / 180) * (1.0 - gb);
 
       // 3D Elytra wings visibility & smooth aerodynamic spread animation (ElytraModel.setupAnim)
-      const showElytra = (currentKit === 'mace') && Boolean(b.elytra);
+      const isMaceVisual = (currentKit === 'mace' || currentKit === 'stun_showcase');
+      const showElytra = isMaceVisual && Boolean(b.elytra);
       rig.elytraGroup.visible = showElytra;
       if (showElytra) {
         const fallingAir = (!b.ground && vy < -0.08) ? 0.35 : 0.0;
@@ -1480,7 +2060,7 @@ function animate() {
         else if (b.slot === 2) { itemKey = 'potion'; itemTint = 0x38bdf8; }
         else if (b.slot === 3) { itemKey = 'potion'; itemTint = 0xf59e0b; }
         else if (b.slot === 4) { itemKey = 'carrot'; }
-      } else if (currentKit === 'mace') {
+      } else if (isMaceVisual) {
         if (b.slot === 0) {
           if (rig.itemTexCache.neth_sword) { itemKey = 'neth_sword'; itemTint = 0xffffff; }
           else { itemKey = 'sword'; itemTint = 0x94a3b8; }
@@ -1494,7 +2074,10 @@ function animate() {
           if (rig.itemTexCache.mace) { itemKey = 'mace'; itemTint = 0xfef3c7; }
           else { showMace = true; rig.maceHeadMat.emissive.setHex(0xf59e0b); }
         } else if (b.slot === 4) {
-          if (rig.itemTexCache.wind_charge) { itemKey = 'wind_charge'; itemTint = 0xffffff; }
+          if (currentKit === 'stun_showcase') {
+            if (rig.itemTexCache.firework) { itemKey = 'firework'; itemTint = 0xffffff; }
+            else { itemKey = 'carrot'; itemTint = 0xf43f5e; }
+          } else if (rig.itemTexCache.wind_charge) { itemKey = 'wind_charge'; itemTint = 0xffffff; }
           else { itemKey = 'potion'; itemTint = 0xe0f2fe; }
         } else if (b.slot === 5) {
           if (rig.itemTexCache.ender_pearl) { itemKey = 'ender_pearl'; itemTint = 0xffffff; }
@@ -1515,7 +2098,7 @@ function animate() {
         rig.swordMat.map = rig.itemTexCache[itemKey] || rig.itemTexCache.sword;
         rig.swordMat.needsUpdate = true;
         const isSmallHandheld = (
-          itemKey === 'wind_charge' || itemKey === 'ender_pearl' ||
+          itemKey === 'wind_charge' || itemKey === 'firework' || itemKey === 'ender_pearl' ||
           itemKey === 'gapple' || itemKey === 'potion' || itemKey === 'carrot' ||
           itemKey === 'elytra_item' || itemKey === 'neth_chest'
         );
@@ -1536,8 +2119,8 @@ function animate() {
       rig.swordMat.color.setHex(itemTint);
 
       // Update 3D Offhand Shield / Totem of Undying with smooth raise/lower blend
-      const showShield = (currentKit === 'axe') || (currentKit === 'mace' && b.offhand === 0);
-      const showTotem  = (currentKit === 'mace' && b.offhand === 1 && b.totems > 0);
+      const showShield = (currentKit === 'axe') || (isMaceVisual && b.offhand === 0);
+      const showTotem  = (isMaceVisual && b.offhand === 1 && b.totems > 0);
       rig.totemSpriteMesh.visible = showTotem && rig.hasTotemTex;
       rig.totemGroup.visible = showTotem && !rig.hasTotemTex;
       if (showShield) {
@@ -1581,14 +2164,14 @@ function animate() {
       }
 
       // Switch genuine Netherite vs Diamond armor texture per kit + red hurt flash
-      const wantArmorKit = (currentKit === 'mace' && rig.netheriteArmorTex) ? 'netherite' : 'diamond';
+      const wantArmorKit = (isMaceVisual && rig.netheriteArmorTex) ? 'netherite' : 'diamond';
       if (rig.activeArmorKit !== wantArmorKit) {
         rig.activeArmorKit = wantArmorKit;
         rig.armorMat.map = wantArmorKit === 'netherite' ? rig.netheriteArmorTex : rig.diamondArmorTex;
         rig.armorMat.needsUpdate = true;
       }
       const hurtTint = b.hurt > 0 ? 0xff7070 : 0xffffff;
-      const armorBase = (currentKit === 'mace' && !rig.netheriteArmorTex) ? 0x52525b : 0xffffff;
+      const armorBase = (isMaceVisual && !rig.netheriteArmorTex) ? 0x52525b : 0xffffff;
       rig.skinMat.color.setHex(hurtTint);
       rig.armorMat.color.setHex(b.hurt > 0 ? 0xff7070 : armorBase);
 
@@ -1686,6 +2269,13 @@ function animate() {
       }
       camera.position.lerp(desired, camDamp);
       camera.lookAt(camLookTarget);
+    } else if (camMode === 'stadium') {
+      const ang = nowSec * 0.14;
+      const rad = currentArenaHalf >= 45 ? currentArenaHalf * 1.75 : currentArenaHalf * 1.48;
+      const elev = currentArenaHalf >= 45 ? 58.0 : 26.0;
+      const desired = new THREE.Vector3(Math.cos(ang) * rad, elev, Math.sin(ang) * rad);
+      camera.position.lerp(desired, damp(4.5));
+      camera.lookAt(0, currentArenaHalf >= 45 ? 26.0 : 5.5, 0);
     } else if (camMode === 'top') {
       const mid = new THREE.Vector3().addVectors(p0r, p1r).multiplyScalar(0.5);
       const maxY = Math.max(p0r.y, p1r.y);
@@ -1717,6 +2307,21 @@ function animate() {
       pt.sp.position.z += pt.vz * dt;
       pt.sp.material.opacity = pt.life / pt.maxLife;
     }
+  }
+
+  // Drift Minecraft voxel clouds slowly across the sky
+  if (cloudMesh && cloudData.length > 0) {
+    const cdummy = new THREE.Object3D();
+    for (let i = 0; i < cloudData.length; i++) {
+      const c = cloudData[i];
+      c.cx += c.speed * dt;
+      if (c.cx > c.spread) c.cx = -c.spread;
+      cdummy.position.set(c.cx, c.cy, c.cz);
+      cdummy.scale.set(c.sx, c.sy, c.sz);
+      cdummy.updateMatrix();
+      cloudMesh.setMatrixAt(i, cdummy.matrix);
+    }
+    cloudMesh.instanceMatrix.needsUpdate = true;
   }
 
   if (camMode === 'orbit') controls.update();

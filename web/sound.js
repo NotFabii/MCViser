@@ -274,6 +274,7 @@ export class SoundEngine {
       shield_break: 150,
       bow: 90,
       potion: 90,
+      firework: 380,
     }[type] || 60;
     if (nowMs - (this.lastPlayed[type] || 0) < minGap) return;
     this.lastPlayed[type] = nowMs;
@@ -423,6 +424,13 @@ export class SoundEngine {
       this._playThump(now, { fStart: 140 * jit, fEnd: 52, attack: 0.004, dur: 0.11, gain: 0.32 });
       this._playFilteredNoise(this.pinkBuf, now, {
         filterType: 'bandpass', freqStart: 1100 * jit, freqEnd: 320, q: 0.75, attack: 0.006, dur: 0.16, gain: 0.36,
+      });
+
+    } else if (type === 'firework') {
+      // Crisp Firework Rocket ignition hiss & upward air streak
+      this._playThump(now, { fStart: 170 * jit, fEnd: 75, attack: 0.003, dur: 0.08, gain: 0.24 });
+      this._playFilteredNoise(this.pinkBuf, now, {
+        filterType: 'bandpass', freqStart: 2400 * jit, freqEnd: 900, q: 0.9, attack: 0.015, dur: 0.42, gain: 0.28,
       });
 
     } else if (type === 'totem') {

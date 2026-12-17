@@ -113,6 +113,8 @@ class PolicyAgent:
             mcfg_dict = dict(ckpt["config"]["model"])
             mcfg_dict["amp"] = "none"
             mcfg_dict.setdefault("kit", ckpt["config"].get("env", {}).get("kit", "sword"))
+            if str(mcfg_dict["kit"]).lower() not in ("sword", "axe", "diapot", "mace", "stun_showcase") or int(mcfg_dict.get("obs_dim", 0)) > 128:
+                return False
             mcfg = ModelConfig(**mcfg_dict)
             model = SwordActorCritic(mcfg).cpu().float().eval()
             model.load_state_dict(ckpt["model"])
@@ -129,7 +131,7 @@ class PolicyAgent:
             return False
 
     def act(self, obs_1: np.ndarray, deterministic: bool = False) -> Tuple[np.ndarray, np.ndarray]:
-        if self.model is None or not HAS_TORCH:
+        if self.model is None or not HAS_TORCH or self.model.obs_dim > obs_1.shape[0]:
             return scripted_wtap_policy(obs_1.reshape(1, 1, -1))
         with torch.no_grad():
             x = torch.from_numpy(obs_1[: self.model.obs_dim].astype(np.float32)).unsqueeze(0)
@@ -182,6 +184,10 @@ class ViserEngine:
             except Exception:
                 pass
         run_name = ckpt_path.parent.parent.name.lower()
+        if any(k in run_name for k in ("ssg", "speedrun", "world", "survival", "dragon")):
+            return "world"
+        if "stun" in run_name or "showcase" in run_name:
+            return "stun_showcase"
         if "mace" in run_name:
             return "mace"
         if "diapot" in run_name:
@@ -203,15 +209,20 @@ class ViserEngine:
                 except OSError:
                     pass
         ckpts.sort(key=lambda t: t[0], reverse=True)
-        self.available_ckpts = [
-            {
+        pvp_kits = {"sword", "axe", "diapot", "mace", "stun_showcase"}
+        self.available_ckpts = []
+        for m, p in ckpts:
+            k = self._detect_run_kit(p)
+            if k not in pvp_kits:
+                continue
+            self.available_ckpts.append({
                 "path": str(p),
                 "name": f"{p.parent.parent.name}/{p.name}",
-                "kit": self._detect_run_kit(p),
+                "kit": k,
                 "mtime": m,
-            }
-            for m, p in ckpts[:40]
-        ]
+            })
+            if len(self.available_ckpts) >= 40:
+                break
 
         # Read latest metrics.jsonl tail efficiently without loading entire huge file
         metrics_files = sorted(
@@ -252,20 +263,24 @@ class ViserEngine:
             cfg.auto_reset = 1
             cfg.seed = 2026
             return cfg
+        elif k == "stun_showcase":
+            cfg = SimConfig.default_stun_showcase()
+            cfg.max_ticks = 3600
+            cfg.auto_reset = 1
+            cfg.seed = 2026
+            return cfg
         else:
             cfg = SimConfig.default_sword()
             cfg.max_ticks = 1200
             cfg.spawn_distance_min = 5.0
             cfg.spawn_distance_max = 8.0
-        cfg.arena_half_x = 12.0
-        cfg.arena_half_z = 12.0
         cfg.auto_reset = 1
         cfg.seed = 2026
         return cfg
 
     def _switch_kit(self, kit: str) -> None:
         k = kit.lower()
-        if k not in ("sword", "axe", "diapot", "mace") or k == self.kit:
+        if k not in ("sword", "axe", "diapot", "mace", "stun_showcase") or k == self.kit:
             return
         self.kit = k
         self.sim.close()
@@ -280,6 +295,7 @@ class ViserEngine:
             "axe": "Scripted Axe Bot",
             "diapot": "Scripted DiaPot Bot",
             "mace": "Scripted ElyMace Bot",
+            "stun_showcase": "Static Shield Dummy",
         }[self.kit]
 
     def _resolve_agent(self, mode: str, agent: PolicyAgent) -> Tuple[str, Optional[PolicyAgent]]:
@@ -339,6 +355,7 @@ class ViserEngine:
             "gliding": bool(st.is_gliding),
             "elytra": bool(st.wearing_elytra),
             "offhand": int(st.offhand_slot),
+            "fw": int(st.firework_ticks),
             "dealt": round(float(dmg_dealt), 3),
             "taken": round(float(dmg_taken), 3),
             "flags": int(flags),
@@ -356,8 +373,10 @@ class ViserEngine:
             s_disc, s_aim = scripted_axe_policy(self.obs)
         elif self.kit == "diapot":
             s_disc, s_aim = scripted_diapot_policy(self.obs)
-        elif self.kit == "mace":
+        elif self.kit in ("mace", "stun_showcase"):
             s_disc, s_aim = scripted_mace_policy(self.obs)
+            if self.kit == "stun_showcase":
+                lbl1 = "Static Shield Dummy (0.5s)"
         else:
             s_disc, s_aim = scripted_wtap_policy(self.obs)
 
@@ -507,6 +526,14 @@ LOCAL_TEX_CANDIDATES: Dict[str, List[str]] = {
     "blocks/wood_planks.png":        ["assets/minecraft/textures/block/oak_planks.png", "assets/minecraft/textures/blocks/planks_oak.png"],
     "blocks/meadow_turf.png":        ["assets/minecraft/textures/block/moss_block.png", "assets/minecraft/textures/block/grass_block_top.png"],
     "blocks/arena_glass.png":        ["assets/minecraft/textures/block/glass.png"],
+    "blocks/sea_lantern.png":        ["assets/minecraft/textures/block/sea_lantern.png", "assets/minecraft/textures/blocks/sea_lantern.png"],
+    "blocks/glowstone.png":          ["assets/minecraft/textures/block/glowstone.png", "assets/minecraft/textures/blocks/glowstone.png"],
+    "blocks/spruce_log.png":         ["assets/minecraft/textures/block/spruce_log.png", "assets/minecraft/textures/blocks/log_spruce.png"],
+    "blocks/gold_block.png":         ["assets/minecraft/textures/block/gold_block.png", "assets/minecraft/textures/blocks/gold_block.png"],
+    "blocks/obsidian.png":           ["assets/minecraft/textures/block/obsidian.png", "assets/minecraft/textures/blocks/obsidian.png"],
+    "blocks/dark_prismarine.png":    ["assets/minecraft/textures/block/dark_prismarine.png", "assets/minecraft/textures/blocks/prismarine_dark.png"],
+    "blocks/blackstone.png":         ["assets/minecraft/textures/block/polished_blackstone_bricks.png", "assets/minecraft/textures/block/blackstone.png"],
+    "blocks/oak_leaves.png":         ["assets/minecraft/textures/block/oak_leaves.png", "assets/minecraft/textures/blocks/leaves_oak.png"],
     "skins/fighter_cobalt.png":      ["assets/minecraft/textures/entity/player/wide/steve.png", "assets/minecraft/textures/entity/steve.png"],
     "skins/fighter_crimson.png":     ["assets/minecraft/textures/entity/player/wide/alex.png", "assets/minecraft/textures/entity/alex.png"],
     "skins/fighter_classic.png":     ["assets/minecraft/textures/entity/player/wide/steve.png", "assets/minecraft/textures/entity/steve.png"],
@@ -516,6 +543,7 @@ LOCAL_TEX_CANDIDATES: Dict[str, List[str]] = {
     "items/netherite_axe.png":       ["assets/minecraft/textures/item/netherite_axe.png"],
     "items/mace.png":                ["assets/minecraft/textures/item/mace.png"],
     "items/wind_charge.png":         ["assets/minecraft/textures/item/wind_charge.png"],
+    "items/firework_rocket.png":     ["assets/minecraft/textures/item/firework_rocket.png"],
     "items/ender_pearl.png":         ["assets/minecraft/textures/item/ender_pearl.png"],
     "items/golden_apple.png":        ["assets/minecraft/textures/item/golden_apple.png"],
     "items/totem.png":               ["assets/minecraft/textures/item/totem_of_undying.png"],
@@ -553,6 +581,7 @@ LOCAL_SOUND_PREFIXES: Dict[str, List[str]] = {
     "potion":       ["minecraft/sounds/random/glass"],
     "mace_smash":   ["minecraft/sounds/item/mace/smash_ground_heavy", "minecraft/sounds/item/mace/smash_ground", "minecraft/sounds/item/mace/smash_air"],
     "wind_charge":  ["minecraft/sounds/entity/wind_charge/wind_burst"],
+    "firework":     ["minecraft/sounds/fireworks/launch"],
     "totem":        ["minecraft/sounds/item/totem/use_totem"],
 }
 
