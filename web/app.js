@@ -256,23 +256,45 @@ function makeProceduralBlockTexture(key, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-function loadPixelTexture(url, repeatX = 1, repeatY = 1) {
-  const tex = texLoader.load(url);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  if (repeatX !== 1 || repeatY !== 1) {
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, repeatY);
+function loadPixelTexture(url, repeatX = 1, repeatY = 1, cropSquareFrame = false) {
+  const applyRepeat = (t) => {
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    if (repeatX !== 1 || repeatY !== 1) {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeatX, repeatY);
+    }
+    return t;
+  };
+  if (cropSquareFrame) {
+    // Auto-crop animated vertical Minecraft spritesheets (e.g. 16x80 sea_lantern.png) to frame 0 (16x16)
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const tex = applyRepeat(new THREE.CanvasTexture(canvas));
+    loadImageEl(url).then((img) => {
+      const sz = Math.min(img.width, img.height);
+      canvas.width = sz;
+      canvas.height = sz;
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, sz, sz);
+      ctx.drawImage(img, 0, 0, sz, sz, 0, 0, sz, sz);
+      tex.needsUpdate = true;
+    }).catch(() => {});
+    return tex;
   }
-  return tex;
+  const tex = texLoader.load(url);
+  return applyRepeat(tex);
 }
 
 function loadBlockTexture(key, repeatX = 1, repeatY = 1) {
   const url = activeTexUrls[key];
-  if (url) return loadPixelTexture(url, repeatX, repeatY);
+  if (url) return loadPixelTexture(url, repeatX, repeatY, true);
   return makeProceduralBlockTexture(key, repeatX, repeatY);
 }
 
@@ -605,16 +627,22 @@ function createFighterRig(skinUrl, armorUrl, swordUrl, teamColorHex) {
   const groundMarker = new THREE.Group();
   const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
   ringGeo.rotateX(-Math.PI / 2);
-  const ringMat = new THREE.MeshBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: teamColorHex, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
   const teamRing = new THREE.Mesh(ringGeo, ringMat);
-  teamRing.position.y = 0.02;
+  teamRing.position.y = 0.035;
   groundMarker.add(teamRing);
 
   const shadowGeo = new THREE.CircleGeometry(0.35, 20);
   shadowGeo.rotateX(-Math.PI / 2);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false });
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
   const groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
-  groundShadow.position.y = 0.015;
+  groundShadow.position.y = 0.025;
   groundMarker.add(groundShadow);
 
   const altGeo = new THREE.BufferGeometry().setFromPoints([
@@ -715,7 +743,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 800);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 800);
 camera.position.set(0, 14.0, 26.0);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -859,30 +887,32 @@ function applyLighting(presetKey) {
 applyLighting('day');
 
 // ============================================================================
-// Pro Kit-Adaptive Minecraft Tournament Stadium Builder (InstancedMesh)
+// Pure 1x1x1 Voxel Kit-Adaptive Minecraft Tournament Stadium Builder
+// Zero overlapping faces (no Z-fighting), zero stretched textures (1:1 texels)
 // ============================================================================
 const arenaGroup = new THREE.Group();
 scene.add(arenaGroup);
 
 const arenaMats = {
-  floor:    new THREE.MeshLambertMaterial(),
-  inlay:    new THREE.MeshLambertMaterial(),
-  medallion:new THREE.MeshLambertMaterial(),
-  trackH:   new THREE.MeshLambertMaterial(),
-  trackV:   new THREE.MeshLambertMaterial(),
-  border:   new THREE.MeshLambertMaterial(),
-  wall:     new THREE.MeshLambertMaterial(),
-  wall2:    new THREE.MeshLambertMaterial(),
-  pillar:   new THREE.MeshLambertMaterial(),
-  trim:     new THREE.MeshLambertMaterial(),
-  lamp:     new THREE.MeshBasicMaterial({ color: 0xffffff }),
-  glass:    new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.22, depthWrite: false }),
-  leaves:   new THREE.MeshLambertMaterial({ color: 0x90d97b }),
-  log:      new THREE.MeshLambertMaterial(),
-  meadow:   new THREE.MeshLambertMaterial(),
-  bannerA:  new THREE.MeshLambertMaterial({ color: 0x2563eb, side: THREE.DoubleSide }),
-  bannerB:  new THREE.MeshLambertMaterial({ color: 0xdc2626, side: THREE.DoubleSide }),
+  floor:   new THREE.MeshLambertMaterial(),
+  inlay:   new THREE.MeshLambertMaterial(),
+  border:  new THREE.MeshLambertMaterial(),
+  wall:    new THREE.MeshLambertMaterial(),
+  pillar:  new THREE.MeshLambertMaterial(),
+  trim:    new THREE.MeshLambertMaterial(),
+  lamp:    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  glass:   new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.24, depthWrite: false }),
+  leaves:  new THREE.MeshLambertMaterial({ color: 0x86d672 }),
+  log:     new THREE.MeshLambertMaterial(),
+  apronNS: new THREE.MeshLambertMaterial(),
+  apronEW: new THREE.MeshLambertMaterial(),
+  bannerA: new THREE.MeshLambertMaterial({ color: 0x2563eb }),
+  bannerB: new THREE.MeshLambertMaterial({ color: 0xdc2626 }),
 };
+
+const unitCubeGeo = new THREE.BoxGeometry(1, 1, 1);
+const unitTileGeo = new THREE.PlaneGeometry(1, 1);
+unitTileGeo.rotateX(-Math.PI / 2);
 
 let currentKit = 'sword';
 let currentThemeMode = 'auto'; // 'auto' | 'stone' | 'deepslate' | 'quartz' | 'meadow'
@@ -894,32 +924,36 @@ function resolveActiveTheme() {
 function refreshArenaTextures() {
   const tKey = resolveActiveTheme();
   const th = ARENA_THEMES[tKey] || ARENA_THEMES.stone;
-  const span = Math.max(2, Math.round(currentArenaHalf * 2));
-  const isMaceScale = (currentArenaHalf >= 40 || currentArenaHeight >= 60);
-  const medSpan = isMaceScale ? 24 : 14;
-  arenaMats.floor.map     = loadBlockTexture(th.floor, span, span);
-  arenaMats.inlay.map     = loadBlockTexture(th.inlay, 1, 1);
-  arenaMats.medallion.map = loadBlockTexture(th.inlay, medSpan, medSpan);
-  arenaMats.trackH.map    = loadBlockTexture(th.inlay, span, 2);
-  arenaMats.trackV.map    = loadBlockTexture(th.inlay, 2, span);
-  arenaMats.border.map    = loadBlockTexture(th.border, span, 1);
-  arenaMats.wall.map      = loadBlockTexture(th.wall, 1, 1);
-  arenaMats.wall2.map     = loadBlockTexture(th.wall, span, isMaceScale ? 4 : 3);
-  arenaMats.pillar.map    = loadBlockTexture(th.pillar, 1, 1);
-  arenaMats.trim.map      = loadBlockTexture(th.trim, 1, 1);
-  arenaMats.lamp.map      = loadBlockTexture(th.lamp, 1, 1);
+  const hx = Math.max(8, Math.round(currentArenaHalf));
+  const isMaceScale = (hx >= 40 || currentArenaHeight >= 60);
+  const outerSpan = (hx + 10) * 2;
+  const pad = isMaceScale ? 60 : 40;
+  const apronKey = isMaceScale ? th.inlay : 'blocks/meadow_turf.png';
+
+  // Every voxel & floor tile material uses exact 1x1 repeat (1 block = 16x16 px)
+  arenaMats.floor.map   = loadBlockTexture(th.floor, 1, 1);
+  arenaMats.inlay.map   = loadBlockTexture(th.inlay, 1, 1);
+  arenaMats.border.map  = loadBlockTexture(th.border, 1, 1);
+  arenaMats.wall.map    = loadBlockTexture(th.wall, 1, 1);
+  arenaMats.pillar.map  = loadBlockTexture(th.pillar, 1, 1);
+  arenaMats.trim.map    = loadBlockTexture(th.trim, 1, 1);
+  arenaMats.lamp.map    = loadBlockTexture(th.lamp, 1, 1);
   arenaMats.lamp.color.setHex(th.lampColor || 0xffffff);
-  arenaMats.glass.map     = loadBlockTexture('blocks/arena_glass.png', span, isMaceScale ? 6 : 4);
-  arenaMats.leaves.map    = loadBlockTexture('blocks/oak_leaves.png', 1, 1);
-  arenaMats.log.map       = loadBlockTexture('blocks/spruce_log.png', 1, 1);
-  arenaMats.meadow.map    = loadBlockTexture('blocks/meadow_turf.png', Math.round(span * 1.4), Math.round(span * 1.4));
+  arenaMats.glass.map   = loadBlockTexture('blocks/arena_glass.png', 1, 1);
+  arenaMats.leaves.map  = loadBlockTexture('blocks/oak_leaves.png', 1, 1);
+  arenaMats.log.map     = loadBlockTexture('blocks/spruce_log.png', 1, 1);
+  // Outer non-overlapping ground strips with exact 1:1 block tiling
+  arenaMats.apronNS.map = loadBlockTexture(apronKey, outerSpan + pad * 2, pad);
+  arenaMats.apronEW.map = loadBlockTexture(apronKey, pad, outerSpan);
   arenaMats.bannerA.color.setHex(th.bannerA || 0x2563eb);
   arenaMats.bannerB.color.setHex(th.bannerB || 0xdc2626);
   Object.values(arenaMats).forEach((m) => (m.needsUpdate = true));
 }
 
 function buildArena(halfX = 30, halfZ = 30, arenaHeight = 24) {
-  currentArenaHalf = halfX;
+  const hx = Math.max(8, Math.round(halfX));
+  const hz = Math.max(8, Math.round(halfZ));
+  currentArenaHalf = hx;
   currentArenaHeight = arenaHeight;
   const tKey = resolveActiveTheme();
   const th = ARENA_THEMES[tKey] || ARENA_THEMES.stone;
@@ -930,7 +964,7 @@ function buildArena(halfX = 30, halfZ = 30, arenaHeight = 24) {
   }
 
   // Fit shadow frustum cleanly to playable stadium
-  const scDyn = Math.min(halfX + 10, 72);
+  const scDyn = Math.min(hx + 12, 72);
   sunLight.shadow.camera.left = -scDyn;
   sunLight.shadow.camera.right = scDyn;
   sunLight.shadow.camera.top = scDyn;
@@ -939,254 +973,358 @@ function buildArena(halfX = 30, halfZ = 30, arenaHeight = 24) {
   sunLight.shadow.camera.updateProjectionMatrix();
 
   arenaGroup.clear();
-  const W = halfX * 2;
-  const D = halfZ * 2;
-  const isMaceScale = (halfX >= 40 || arenaHeight >= 60);
+  const isMaceScale = (hx >= 40 || arenaHeight >= 60);
 
-  // Batch helper for crisp, zero-draw-call-bloat voxel placement
-  const buckets = new Map();
-  const addBox = (mat, x, y, z, sx = 1, sy = 1, sz = 1, castShadow = true) => {
-    let arr = buckets.get(mat);
-    if (!arr) { arr = []; buckets.set(mat, arr); }
-    arr.push({ x, y, z, sx, sy, sz, castShadow });
+  // --------------------------------------------------------------------------
+  // 1. PURE 1x1 VOXEL FLOOR GRID (exact y = 0.0, 1 tile per integer cell -> 0 Z-fighting!)
+  // --------------------------------------------------------------------------
+  const floorBuckets = new Map();
+  const addFloorTile = (mat, ix, iz) => {
+    let arr = floorBuckets.get(mat);
+    if (!arr) { arr = []; floorBuckets.set(mat, arr); }
+    arr.push(ix + 0.5, iz + 0.5);
   };
-  const unitGeo = new THREE.BoxGeometry(1, 1, 1);
 
-  // 1. Main Playable Floor (exact y = 0.0 top surface)
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 1.5, D), arenaMats.floor);
-  floor.position.set(0, -0.75, 0);
-  floor.receiveShadow = true;
-  arenaGroup.add(floor);
+  const centerRad = isMaceScale ? 5 : 4;
+  const spawnOff  = isMaceScale ? 14 : 8;
+  const lampStep  = isMaceScale ? 12 : 10;
 
-  // Outer Scenic Foundation Courtyard / Stadium Apron (below y = -0.35 so playable arena sits proudly elevated)
-  const apronSpan = W + (isMaceScale ? 72 : 44);
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(apronSpan, 2.0, apronSpan),
-    isMaceScale ? arenaMats.inlay : arenaMats.meadow
-  );
-  apron.position.set(0, -1.65, 0);
-  apron.receiveShadow = true;
-  arenaGroup.add(apron);
+  for (let ix = -hx; ix < hx; ix++) {
+    // Even-symmetric integer distance from exact arena center (0, 0): 1, 2, 3...
+    const dx = ix < 0 ? -ix : ix + 1;
+    const isEdgeX = (ix === -hx || ix === hx - 1);
+    const isTrackX = (ix === -hx + 1 || ix === hx - 2);
+    for (let iz = -hz; iz < hz; iz++) {
+      const dz = iz < 0 ? -iz : iz + 1;
+      const isEdgeZ = (iz === -hz || iz === hz - 1);
+      const isTrackZ = (iz === -hz + 1 || iz === hz - 2);
+      const manhattan = dx + dz; // 2 at the 2x2 center core
 
-  // 2. Architectural Floor Inlays (strictly flush y = 0.004..0.012 — 1:1 crisp block texels!)
-  const borderW = 2.0;
-  const addFlat = (mat, x, z, w, d, y = 0.005) => {
+      let mat = arenaMats.floor;
+
+      // Perimeter glowing lamps & crisp 2-block stadium border frame
+      if (isEdgeX || isEdgeZ) {
+        const onLampX = isEdgeZ && !isEdgeX && ((ix + hx) % lampStep === Math.floor(lampStep / 2));
+        const onLampZ = isEdgeX && !isEdgeZ && ((iz + hz) % lampStep === Math.floor(lampStep / 2));
+        mat = (onLampX || onLampZ) ? arenaMats.lamp : arenaMats.border;
+      } else if (isTrackX || isTrackZ) {
+        mat = arenaMats.inlay;
+      } else if (dx === 1 && dz === 1) {
+        // Clean 2x2 glowing Minecraft Sea Lantern / Glowstone center core
+        mat = arenaMats.lamp;
+      } else if (manhattan <= centerRad + 1) {
+        // Pure 1x1 voxel diamond duel centerpiece (zero polygons, zero stretch!)
+        mat = (manhattan === centerRad + 1) ? arenaMats.border : arenaMats.inlay;
+      } else if (
+        (Math.abs(ix + spawnOff) <= 1 || Math.abs(ix - (spawnOff - 1)) <= 1) &&
+        (iz >= -2 && iz <= 1)
+      ) {
+        // Clean 3x4 flush voxel team spawn pads (-X Cobalt, +X Crimson)
+        const isBlueSide = (ix < 0);
+        const cxPad = isBlueSide ? -spawnOff : (spawnOff - 1);
+        const isPadBorder = (Math.abs(ix - cxPad) === 1 || iz === -2 || iz === 1);
+        mat = isPadBorder ? (isBlueSide ? arenaMats.bannerA : arenaMats.bannerB) : arenaMats.inlay;
+      }
+
+      addFloorTile(mat, ix, iz);
+    }
+  }
+
+  const dummy = new THREE.Object3D();
+  for (const [mat, coords] of floorBuckets.entries()) {
+    const count = coords.length / 2;
+    const im = new THREE.InstancedMesh(unitTileGeo, mat, count);
+    im.receiveShadow = true;
+    im.castShadow = false;
+    for (let i = 0; i < count; i++) {
+      dummy.position.set(coords[i * 2], 0.0, coords[i * 2 + 1]);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    arenaGroup.add(im);
+  }
+
+  // 4 non-overlapping outer ground strips strictly outside the stadium (y = 0.0, 1:1 tiling, zero Z-fighting!)
+  const outerX = hx + 10;
+  const outerZ = hz + 10;
+  const pad = isMaceScale ? 60 : 40;
+  const addApronStrip = (w, d, cx, cz, mat) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x, y, z);
+    m.position.set(cx, 0.0, cz);
     m.receiveShadow = true;
     arenaGroup.add(m);
   };
-  // Perimeter Track around playable floor
-  addFlat(arenaMats.trackH, 0, -halfZ + borderW * 0.5, W, borderW, 0.004);
-  addFlat(arenaMats.trackH, 0,  halfZ - borderW * 0.5, W, borderW, 0.004);
-  addFlat(arenaMats.trackV, -halfX + borderW * 0.5, 0, borderW, D - borderW * 2, 0.004);
-  addFlat(arenaMats.trackV,  halfX - borderW * 0.5, 0, borderW, D - borderW * 2, 0.004);
+  addApronStrip((outerX + pad) * 2, pad, 0, -(outerZ + pad * 0.5), arenaMats.apronNS);
+  addApronStrip((outerX + pad) * 2, pad, 0,  (outerZ + pad * 0.5), arenaMats.apronNS);
+  addApronStrip(pad, outerZ * 2, -(outerX + pad * 0.5), 0, arenaMats.apronEW);
+  addApronStrip(pad, outerZ * 2,  (outerX + pad * 0.5), 0, arenaMats.apronEW);
 
-  // Center Duel Medallion + Cardinal Cross Lanes (1:1 crisp block-tiled texture!)
-  const medR = isMaceScale ? 12 : 7;
-  const medMesh = new THREE.Mesh(new THREE.CircleGeometry(medR, 8), arenaMats.medallion);
-  medMesh.rotation.x = -Math.PI / 2;
-  medMesh.rotation.z = Math.PI / 8;
-  medMesh.position.y = 0.005;
-  medMesh.receiveShadow = true;
-  arenaGroup.add(medMesh);
-
-  // Crisp glowing team spawn accent strips & 3-block reach ring
-  const ringMat = new THREE.MeshBasicMaterial({ color: th.accentHex || 0x38bdf8, transparent: true, opacity: 0.45 });
-  const cRing = new THREE.Mesh(new THREE.RingGeometry(2.92, 3.08, 48), ringMat);
-  cRing.rotation.x = -Math.PI / 2;
-  cRing.position.y = 0.012;
-  arenaGroup.add(cRing);
-
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(medR - 0.14, medR + 0.14, 8), ringMat);
-  outerRing.rotation.x = -Math.PI / 2;
-  outerRing.rotation.z = Math.PI / 8;
-  outerRing.position.y = 0.011;
-  arenaGroup.add(outerRing);
-
-  // Team spawn lane markers (-X Cobalt, +X Crimson)
-  const spawnOffset = isMaceScale ? 14 : 7;
-  const laneLen = Math.max(4, halfX - medR - 3);
-  addFlat(arenaMats.bannerA, -(medR + laneLen * 0.5), 0, laneLen, 0.45, 0.009);
-  addFlat(arenaMats.bannerB, +(medR + laneLen * 0.5), 0, laneLen, 0.45, 0.009);
-  addFlat(arenaMats.bannerA, -spawnOffset, 0, 1.4, 1.4, 0.010);
-  addFlat(arenaMats.bannerB, +spawnOffset, 0, 1.4, 1.4, 0.010);
-
-  // Recessed Glowing Floor Lamps along perimeter every 10 blocks
-  const lampStep = isMaceScale ? 12 : 10;
-  for (let p = -halfX + 6; p <= halfX - 6; p += lampStep) {
-    addFlat(arenaMats.lamp, p, -halfZ + 0.75, 0.9, 0.9, 0.010);
-    addFlat(arenaMats.lamp, p,  halfZ - 0.75, 0.9, 0.9, 0.010);
-    addFlat(arenaMats.lamp, -halfX + 0.75, p, 0.9, 0.9, 0.010);
-    addFlat(arenaMats.lamp,  halfX - 0.75, p, 0.9, 0.9, 0.010);
-  }
-  // 4 Center medallion lamps
-  for (const [lx, lz] of [[medR * 0.65, 0], [-medR * 0.65, 0], [0, medR * 0.65], [0, -medR * 0.65]]) {
-    addFlat(arenaMats.lamp, lx, lz, 0.95, 0.95, 0.010);
-  }
-
-  // 3. Multi-Layered Outer Perimeter Walls (strictly outside ±halfX, ±halfZ!)
-  const wallH = isMaceScale ? 4 : 3;
-  const wallSpecs = [
-    { x: 0, z: -halfZ - 0.5, w: W + 2, d: 1 },
-    { x: 0, z:  halfZ + 0.5, w: W + 2, d: 1 },
-    { x: -halfX - 0.5, z: 0, w: 1, d: D },
-    { x:  halfX + 0.5, z: 0, w: 1, d: D },
-  ];
-  for (const ws of wallSpecs) {
-    const low = new THREE.Mesh(new THREE.BoxGeometry(ws.w, wallH, ws.d), arenaMats.wall2);
-    low.position.set(ws.x, wallH * 0.5, ws.z);
-    low.castShadow = true;
-    low.receiveShadow = true;
-    arenaGroup.add(low);
-
-    // Translucent barrier glass above wall + top trim rail
-    const glassH = isMaceScale ? 6 : 4;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(ws.w, glassH, ws.d * 0.35), arenaMats.glass);
-    glass.position.set(ws.x, wallH + glassH * 0.5, ws.z);
-    arenaGroup.add(glass);
-
-    addBox(arenaMats.trim, ws.x, wallH + glassH + 0.2, ws.z, ws.w, 0.35, ws.d * 0.5, false);
-  }
-
-  // Crenellations, Recessed Wall Pilasters & Glowing Wall Lanterns every 6 blocks!
-  const pilStep = isMaceScale ? 10 : 6;
-  for (let i = -halfX + pilStep; i <= halfX - pilStep; i += pilStep) {
-    if (Math.abs(i) < 4) continue; // Leave room for grand midpoint archways
-    for (const side of [-1, 1]) {
-      // North/South pilasters + merlons + glowing wall lamp
-      addBox(arenaMats.pillar, i, wallH * 0.5 + 0.4, side * (halfZ + 0.65), 1.3, wallH + 0.8, 1.3);
-      addBox(arenaMats.trim,   i, wallH + 1.0,       side * (halfZ + 0.65), 1.5, 0.45, 1.5);
-      addBox(arenaMats.lamp,   i, wallH - 0.6,       side * (halfZ + 0.15), 0.7, 0.7, 0.35, false);
-      // East/West pilasters + merlons + glowing wall lamp
-      addBox(arenaMats.pillar, side * (halfX + 0.65), wallH * 0.5 + 0.4, i, 1.3, wallH + 0.8, 1.3);
-      addBox(arenaMats.trim,   side * (halfX + 0.65), wallH + 1.0,       i, 1.5, 0.45, 1.5);
-      addBox(arenaMats.lamp,   side * (halfX + 0.15), wallH - 0.6,       i, 0.35, 0.7, 0.7, false);
-    }
-  }
-
-  // 4. Grand Mid-Wall Entry Archways (N / S / E / W) + Team Banners!
-  const archH = isMaceScale ? 12 : 9;
-  const archSpan = isMaceScale ? 9 : 6;
-  const archSides = [
-    { x: 0, z: -halfZ - 1.2, rot: 0, ban: arenaMats.bannerA },
-    { x: 0, z:  halfZ + 1.2, rot: 0, ban: arenaMats.bannerB },
-    { x: -halfX - 1.2, z: 0, rot: 1, ban: arenaMats.bannerA },
-    { x:  halfX + 1.2, z: 0, rot: 1, ban: arenaMats.bannerB },
-  ];
-  for (const a of archSides) {
-    for (const s of [-1, 1]) {
-      const ox = a.rot ? 0 : s * (archSpan * 0.5);
-      const oz = a.rot ? s * (archSpan * 0.5) : 0;
-      addBox(arenaMats.pillar, a.x + ox, archH * 0.5, a.z + oz, 2.0, archH, 2.0);
-      addBox(arenaMats.trim,   a.x + ox, archH + 0.5, a.z + oz, 2.4, 0.8, 2.4);
-      addBox(arenaMats.lamp,   a.x + ox, archH + 1.3, a.z + oz, 1.2, 0.9, 1.2, false);
-    }
-    // Overhead Arch Lintel & Crown
-    addBox(arenaMats.wall, a.x, archH - 0.6, a.z, a.rot ? 2.2 : archSpan + 2.4, 1.8, a.rot ? archSpan + 2.4 : 2.2);
-    addBox(arenaMats.trim, a.x, archH + 0.6, a.z, a.rot ? 2.6 : archSpan + 0.8, 0.7, a.rot ? archSpan + 0.8 : 2.6);
-    addBox(arenaMats.lamp, a.x, archH - 0.6, a.z + (a.rot ? 0 : (a.z < 0 ? 1.15 : -1.15)), a.rot ? 2.4 : 2.2, 0.9, a.rot ? 2.2 : 0.4, false);
-
-    // Hanging Tournament Banners inside Archway
-    const banGeo = new THREE.PlaneGeometry(1.4, 3.8);
-    const ban = new THREE.Mesh(banGeo, a.ban);
-    ban.position.set(
-      a.x + (a.rot ? (a.x < 0 ? 1.05 : -1.05) : 0),
-      archH - 3.2,
-      a.z + (a.rot ? 0 : (a.z < 0 ? 1.05 : -1.05))
-    );
-    if (a.rot) ban.rotation.y = Math.PI * 0.5;
-    arenaGroup.add(ban);
-  }
-
-  // 5. 4 Grand Corner Towers (OR Colossal 120-Block Sky Spires for ElyMace!)
-  const cornerSigns = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  const towerH = isMaceScale ? Math.min(arenaHeight, 120) : 14;
-  for (let ci = 0; ci < 4; ci++) {
-    const [sx, sz] = cornerSigns[ci];
-    const cx = sx * (halfX + 1.8);
-    const cz = sz * (halfZ + 1.8);
-    const banMat = (sx < 0) ? arenaMats.bannerA : arenaMats.bannerB;
-
-    // Stepped Plinth + Tower Shaft
-    addBox(arenaMats.inlay,  cx, 1.5,            cz, 4.6, 3.0, 4.6);
-    addBox(arenaMats.pillar, cx, towerH * 0.5,   cz, 3.2, towerH, 3.2);
-    addBox(arenaMats.trim,   cx, towerH + 0.6,   cz, 4.2, 1.0, 4.2);
-    addBox(arenaMats.lamp,   cx, towerH + 1.8,   cz, 2.4, 1.6, 2.4, false);
-    addBox(arenaMats.trim,   cx, towerH + 3.0,   cz, 3.2, 0.8, 3.2);
-    addBox(arenaMats.pillar, cx, towerH + 4.4,   cz, 1.2, 2.2, 1.2);
-
-    // ElyMace Sky-Colosseum: Glowing Altitude Rings every 20 blocks up to Y=120!
-    if (isMaceScale) {
-      for (let alt = 20; alt < towerH; alt += 20) {
-        addBox(arenaMats.trim, cx, alt,       cz, 4.4, 1.0, 4.4);
-        addBox(arenaMats.lamp, cx, alt + 1.1, cz, 3.8, 0.9, 3.8, false);
+  // --------------------------------------------------------------------------
+  // 2. STRICT INTEGER 3D VOXEL GRID (1x1x1 cubes ONLY -> 0 overlap, 0 stretch!)
+  // --------------------------------------------------------------------------
+  // Key encodes integer (x, y, z) into a unique JS number (supports -256..255 in X/Z, -16..239 in Y)
+  const voxels = new Map();
+  const keyOf = (x, y, z) => (x + 256) + (z + 256) * 512 + (y + 16) * 262144;
+  const setV = (mat, x, y, z) => {
+    voxels.set(keyOf(x, y, z), { mat, x, y, z });
+  };
+  const fillHollowBox = (mat, x0, x1, y0, y1, z0, z1) => {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        for (let z = z0; z <= z1; z++) {
+          if (x === x0 || x === x1 || z === z0 || z === z1 || y === y0 || y === y1) {
+            setV(mat, x, y, z);
+          }
+        }
       }
-      // Diagonal floating sky-bridge buttress arches high in the sky
-      const midX = sx * (halfX + 8.5);
-      const midZ = sz * (halfZ + 8.5);
-      addBox(arenaMats.inlay,  midX, 34, midZ, 6.0, 2.5, 6.0);
-      addBox(arenaMats.pillar, midX, 31, midZ, 3.5, 4.0, 3.5);
-      addBox(arenaMats.lamp,   midX, 36, midZ, 2.0, 1.5, 2.0, false);
-    } else {
-      // Corner Banner hanging on inward face of tower
-      const cBan = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4.5), banMat);
-      cBan.position.set(cx - sx * 1.66, 9.5, cz - sz * 0.0);
-      cBan.rotation.y = Math.PI * 0.5;
-      arenaGroup.add(cBan);
     }
+  };
+
+  // A) Outer Perimeter Walls (strictly outside [-hx, hx-1] x [-hz, hz-1])
+  const wallH   = isMaceScale ? 4 : 3;
+  const glassH  = isMaceScale ? 5 : 3;
+  const pilStep = isMaceScale ? 12 : 8;
+
+  const placeWallColumn = (x, z, isPilaster) => {
+    for (let y = 0; y < wallH; y++) {
+      let m = arenaMats.wall;
+      if (y === 0) m = arenaMats.border;
+      else if (y === wallH - 1) m = arenaMats.trim;
+      if (isPilaster) {
+        m = (y === wallH - 2) ? arenaMats.lamp : (y === wallH - 1 ? arenaMats.trim : arenaMats.pillar);
+      }
+      setV(m, x, y, z);
+    }
+    if (isPilaster) {
+      setV(arenaMats.pillar, x, wallH, z);
+      setV(arenaMats.trim,   x, wallH + 1, z);
+      for (let y = wallH + 2; y < wallH + glassH; y++) setV(arenaMats.glass, x, y, z);
+    } else {
+      for (let y = wallH; y < wallH + glassH; y++) setV(arenaMats.glass, x, y, z);
+    }
+    setV(arenaMats.trim, x, wallH + glassH, z);
+  };
+
+  for (let ix = -hx - 1; ix <= hx; ix++) {
+    const isPil = Math.abs(ix) >= 5 && (((ix + hx) % pilStep) === 0);
+    placeWallColumn(ix, -hz - 1, isPil);
+    placeWallColumn(ix,  hz,     isPil);
+  }
+  for (let iz = -hz; iz < hz; iz++) {
+    const isPil = Math.abs(iz) >= 5 && (((iz + hz) % pilStep) === 0);
+    placeWallColumn(-hx - 1, iz, isPil);
+    placeWallColumn( hx,     iz, isPil);
   }
 
-  // 6. Outer Stepped Spectator Colosseum Seating Tiers (3 tiers behind all 4 walls!)
-  const tiers = [
-    { off: 3.5, h: 2.0, w: 3.0, mat: arenaMats.inlay },
-    { off: 6.5, h: 4.0, w: 3.2, mat: arenaMats.wall },
-    { off: 9.8, h: 6.2, w: 3.6, mat: arenaMats.inlay },
+  // B) 3 Stepped Outer Colosseum Spectator Seating Tiers (shell voxels only, grounded at y = 0!)
+  const tierDefs = [
+    { d0: 2, d1: 4, topY: 1, riserMat: arenaMats.border, treadMat: arenaMats.inlay },
+    { d0: 5, d1: 7, topY: 3, riserMat: arenaMats.wall,   treadMat: arenaMats.wall },
+    { d0: 8, d1: 10, topY: 5, riserMat: arenaMats.border, treadMat: arenaMats.inlay },
   ];
-  for (const tr of tiers) {
-    const spanT = W + tr.off * 2 + tr.w;
-    addBox(tr.mat, 0, tr.h * 0.5, -(halfZ + tr.off), spanT, tr.h, tr.w, false);
-    addBox(tr.mat, 0, tr.h * 0.5,  (halfZ + tr.off), spanT, tr.h, tr.w, false);
-    addBox(tr.mat, -(halfX + tr.off), tr.h * 0.5, 0, tr.w, tr.h, W + tr.off * 2 - tr.w, false);
-    addBox(tr.mat,  (halfX + tr.off), tr.h * 0.5, 0, tr.w, tr.h, W + tr.off * 2 - tr.w, false);
-  }
+  for (const tr of tierDefs) {
+    const minX = -hx - tr.d1;
+    const maxX =  hx + tr.d1 - 1;
+    const minZ = -hz - tr.d1;
+    const maxZ =  hz + tr.d1 - 1;
+    const inMinX = -hx - tr.d0;
+    const inMaxX =  hx + tr.d0 - 1;
+    const inMinZ = -hz - tr.d0;
+    const inMaxZ =  hz + tr.d0 - 1;
 
-  // Outer Stadium Colonnade Lamps & Decorative Voxel Trees anchored solidly ON the 3rd seating tier!
-  const outerOff = halfX + 9.8;
-  const treeStep = isMaceScale ? 22 : 14;
-  for (let p = -halfX + 6; p <= halfX - 6; p += treeStep) {
-    for (const side of [-1, 1]) {
-      const coords = [
-        [p, side * outerOff],
-        [side * outerOff, p],
-      ];
-      for (const [tx, tz] of coords) {
-        if (th.hasTrees) {
-          // Stylized Minecraft Voxel Tree firmly rooted into the 3rd terrace
-          addBox(arenaMats.log,    tx, 8.0,  tz, 1.2, 4.4, 1.2, false);
-          addBox(arenaMats.leaves, tx, 10.6, tz, 4.2, 2.2, 4.2, false);
-          addBox(arenaMats.leaves, tx, 12.3, tz, 2.6, 1.5, 2.6, false);
-        } else {
-          // Obsidian & Sea Lantern Obelisk rooted directly into the 3rd terrace
-          addBox(arenaMats.trim,   tx, 6.4,  tz, 2.2, 0.8, 2.2, false);
-          addBox(arenaMats.pillar, tx, 9.0,  tz, 1.6, 5.2, 1.6, false);
-          addBox(arenaMats.lamp,   tx, 12.1, tz, 1.2, 1.2, 1.2, false);
+    // Top tread surface (1 block thick at y = tr.topY)
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        if (x > inMinX && x < inMaxX && z > inMinZ && z < inMaxZ) continue;
+        setV(tr.treadMat, x, tr.topY, z);
+      }
+    }
+    // Inner riser face visible from inside arena
+    for (let y = Math.max(0, tr.topY - 2); y < tr.topY; y++) {
+      for (let x = inMinX; x <= inMaxX; x++) {
+        setV(tr.riserMat, x, y, inMinZ);
+        setV(tr.riserMat, x, y, inMaxZ);
+      }
+      for (let z = inMinZ + 1; z < inMaxZ; z++) {
+        setV(tr.riserMat, inMinX, y, z);
+        setV(tr.riserMat, inMaxX, y, z);
+      }
+    }
+    // Outer backing wall on Tier 3 (down to y = 0) + parapet rail
+    if (tr.d1 === 10) {
+      for (let x = minX; x <= maxX; x++) {
+        setV(arenaMats.trim, x, tr.topY + 1, minZ);
+        setV(arenaMats.trim, x, tr.topY + 1, maxZ);
+        for (let y = 0; y < tr.topY; y++) {
+          setV(arenaMats.wall, x, y, minZ);
+          setV(arenaMats.wall, x, y, maxZ);
+        }
+      }
+      for (let z = minZ + 1; z < maxZ; z++) {
+        setV(arenaMats.trim, minX, tr.topY + 1, z);
+        setV(arenaMats.trim, maxX, tr.topY + 1, z);
+        for (let y = 0; y < tr.topY; y++) {
+          setV(arenaMats.wall, minX, y, z);
+          setV(arenaMats.wall, maxX, y, z);
         }
       }
     }
   }
 
-  // Flush all batched boxes into InstancedMeshes (ultra-fast single draw call per material!)
-  const dummy = new THREE.Object3D();
-  for (const [mat, list] of buckets.entries()) {
-    const im = new THREE.InstancedMesh(unitGeo, mat, list.length);
-    im.castShadow = list.some((b) => b.castShadow);
-    im.receiveShadow = true;
+  // C) 4 Grand Mid-Wall Entry Archways (pure 1x1x1 voxel columns, lintel & banners!)
+  const archH = isMaceScale ? 12 : 9;
+  const archHalf = isMaceScale ? 4 : 3;
+  const buildArch = (axis, sign, banMat) => {
+    const baseD = (axis === 'z' ? hz : hx);
+    const wLine = sign < 0 ? -baseD - 2 : baseD + 1;
+    const put = (u, y, dOff, mat) => {
+      if (axis === 'z') setV(mat, u, y, wLine + sign * dOff);
+      else setV(mat, wLine + sign * dOff, y, u);
+    };
+    // Twin 2x2 voxel gate pillars
+    for (const s of [-1, 1]) {
+      const p0 = s < 0 ? -archHalf - 1 : archHalf;
+      for (let du = 0; du < 2; du++) {
+        for (let dd = 0; dd < 2; dd++) {
+          for (let y = 0; y < archH; y++) {
+            put(p0 + du, y, dd, (y === 0) ? arenaMats.border : arenaMats.pillar);
+          }
+          put(p0 + du, archH, dd, arenaMats.trim);
+        }
+      }
+      put(p0 + (s < 0 ? 1 : 0), archH + 1, 0, arenaMats.lamp);
+    }
+    // Overhead voxel lintel & stepped crown
+    for (let u = -archHalf - 1; u <= archHalf + 1; u++) {
+      for (let dd = 0; dd < 2; dd++) {
+        put(u, archH - 1, dd, arenaMats.wall);
+        put(u, archH,     dd, arenaMats.trim);
+      }
+    }
+    // Glowing keystone & voxel team banner drop (2 blocks wide, 3 blocks tall)
+    put(-1, archH - 1, 0, arenaMats.lamp);
+    put( 0, archH - 1, 0, arenaMats.lamp);
+    for (let y = archH - 4; y <= archH - 2; y++) {
+      put(-1, y, 1, banMat);
+      put( 0, y, 1, banMat);
+    }
+  };
+  buildArch('z', -1, arenaMats.bannerA);
+  buildArch('z',  1, arenaMats.bannerB);
+  buildArch('x', -1, arenaMats.bannerA);
+  buildArch('x',  1, arenaMats.bannerB);
+
+  // D) 4 Corner Towers (Sword/Axe/DiaPot: 15-block castles; ElyMace: 112-block Sky Spires!)
+  const towerH = isMaceScale ? Math.min(Math.round(arenaHeight) - 8, 112) : 15;
+  const corners = [
+    { cx: -hx - 3, cz: -hz - 3 },
+    { cx:  hx + 2, cz: -hz - 3 },
+    { cx: -hx - 3, cz:  hz + 2 },
+    { cx:  hx + 2, cz:  hz + 2 },
+  ];
+  for (const c of corners) {
+    // 5x5 stepped base plinth (y = 0..2)
+    fillHollowBox(arenaMats.border, c.cx - 2, c.cx + 2, 0, 2, c.cz - 2, c.cz + 2);
+    // 3x3 hollow voxel tower shaft (y = 3..towerH-1)
+    fillHollowBox(arenaMats.pillar, c.cx - 1, c.cx + 1, 3, towerH - 1, c.cz - 1, c.cz + 1);
+
+    // ElyMace Sky Spires: glowing 5x5 voxel altitude rings every 20 blocks up to Y=100!
+    if (isMaceScale) {
+      for (let alt = 20; alt < towerH - 4; alt += 20) {
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            if (Math.abs(dx) !== 2 && Math.abs(dz) !== 2) continue;
+            const isMidFace = (dx === 0 || dz === 0);
+            setV(isMidFace ? arenaMats.lamp : arenaMats.trim, c.cx + dx, alt, c.cz + dz);
+          }
+        }
+      }
+    }
+
+    // Crenellated 5x5 crown + glowing beacon top
+    fillHollowBox(arenaMats.trim, c.cx - 2, c.cx + 2, towerH, towerH, c.cz - 2, c.cz + 2);
+    for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]]) {
+      setV(arenaMats.pillar, c.cx + dx, towerH + 1, c.cz + dz);
+    }
+    // Central glowing lantern beacon & finial
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const isCorner = (Math.abs(dx) === 1 && Math.abs(dz) === 1);
+        setV(isCorner ? arenaMats.trim : arenaMats.lamp, c.cx + dx, towerH + 1, c.cz + dz);
+        setV(isCorner ? arenaMats.trim : arenaMats.lamp, c.cx + dx, towerH + 2, c.cz + dz);
+      }
+    }
+    setV(arenaMats.trim,   c.cx, towerH + 3, c.cz);
+    setV(arenaMats.pillar, c.cx, towerH + 4, c.cz);
+    setV(arenaMats.lamp,   c.cx, towerH + 5, c.cz);
+  }
+
+  // E) Authentic 1x1x1 Voxel Trees (or Obsidian Obelisks) cleanly rooted on Tier 3 (y = 6)!
+  const placeVoxelTree = (tx, tz) => {
+    for (let y = 6; y <= 9; y++) setV(arenaMats.log, tx, y, tz);
+    for (let y = 10; y <= 11; y++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+          if (dx === 0 && dz === 0 && y === 10) setV(arenaMats.log, tx, y, tz);
+          else setV(arenaMats.leaves, tx + dx, y, tz + dz);
+        }
+      }
+    }
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        if (Math.abs(dx) === 1 && Math.abs(dz) === 1) continue;
+        setV(arenaMats.leaves, tx + dx, 12, tz + dz);
+      }
+    }
+    setV(arenaMats.leaves, tx, 13, tz);
+  };
+
+  const placeVoxelObelisk = (tx, tz) => {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        setV(arenaMats.trim, tx + dx, 6, tz + dz);
+      }
+    }
+    for (let y = 7; y <= 11; y++) setV(arenaMats.pillar, tx, y, tz);
+    setV(arenaMats.lamp, tx, 12, tz);
+  };
+
+  const decoStep = isMaceScale ? 24 : 14;
+  const decoDist = 9; // Centered cleanly on Tier 3 tread (d0=8..d1=10)
+  for (let p = -hx + 10; p <= hx - 10; p += decoStep) {
+    if (Math.abs(p) < archHalf + 4) continue;
+    const spots = [
+      [p, -hz - decoDist],
+      [p,  hz + decoDist - 1],
+      [-hx - decoDist, p],
+      [ hx + decoDist - 1, p],
+    ];
+    for (const [tx, tz] of spots) {
+      if (th.hasTrees) placeVoxelTree(tx, tz);
+      else placeVoxelObelisk(tx, tz);
+    }
+  }
+
+  // Flush deduplicated 1x1x1 voxels into one InstancedMesh per material
+  const voxelBuckets = new Map();
+  for (const v of voxels.values()) {
+    let arr = voxelBuckets.get(v.mat);
+    if (!arr) { arr = []; voxelBuckets.set(v.mat, arr); }
+    arr.push(v);
+  }
+  for (const [mat, list] of voxelBuckets.entries()) {
+    const im = new THREE.InstancedMesh(unitCubeGeo, mat, list.length);
+    const isOpaque = (mat !== arenaMats.glass && mat !== arenaMats.lamp);
+    im.castShadow = isOpaque;
+    im.receiveShadow = (mat !== arenaMats.lamp);
     for (let i = 0; i < list.length; i++) {
-      const b = list[i];
-      dummy.position.set(b.x, b.y, b.z);
-      dummy.scale.set(b.sx, b.sy, b.sz);
+      const v = list[i];
+      dummy.position.set(v.x + 0.5, v.y + 0.5, v.z + 0.5);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       im.setMatrixAt(i, dummy.matrix);
     }
